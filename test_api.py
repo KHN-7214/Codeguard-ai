@@ -1,0 +1,20 @@
+from fastapi.testclient import TestClient
+from api import app
+client=TestClient(app)
+def query(code):
+    return client.post('/api/python',content=code)
+def test_service():
+    assert client.get('/health').json()['ok']
+    assert query('raise Exception()').json()==[]
+    assert query('x=1\nif True').json()[0]['n']==1
+    assert query('x'*100001).status_code==413
+    assert len(query('def f(a=[]):\n try: return 1/0\n except: return a == None').json())==4
+    assert query('print("1/0")').json()==[]
+    assert client.get('/').status_code==200
+if __name__=='__main__': test_service()
+if __name__ == '__main__':
+    assert 'content="/api/python"' in client.get('/').text
+    assert client.get('/app.js').status_code == 200
+    assert query('def add_item(item, items=[]):\n    items.append(item)\n    return items').json()[0]['title']=='Shared mutable default'
+    assert query('def add_item(item, items=None):\n    if items is None:\n        items = []\n    items.append(item)\n    return items').json()==[]
+    print('CodeGuard checks passed')
