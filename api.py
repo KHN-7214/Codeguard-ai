@@ -1,4 +1,4 @@
-import ast, os
+import ast, os, re
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -22,10 +22,25 @@ async def analyze(request: Request):
         tree=ast.parse(source)
         compile(tree,"input.py","exec")
     except SyntaxError as e:
-        return [dict(n=max(0,(e.lineno or 1)-1),type="Error",title="Python syntax",msg=e.msg)]
+        n = max(0,(e.lineno or 1)-1)
+        issue = dict(n=n,type="Error",title="Python syntax",msg=e.msg)
+        lines = source.split("\n")
+        if e.msg == "expected ':'" and n < len(lines) and '#' not in lines[n]:
+            candidate = lines[n].rstrip() + ':'
+            lines[n] = candidate
+            try:
+                compile("\n".join(lines), "input.py", "exec")
+            except (SyntaxError, ValueError, RecursionError, OverflowError):
+                pass
+            else:
+                issue["replacement"] = candidate
+        if "replacement" not in issue:
+            issue["hint"] = "Check the marked line and the line above for missing punctuation, indentation or unmatched brackets."
+        return [issue]
     except (UnicodeError, ValueError, RecursionError, OverflowError):
         raise HTTPException(422,"Unsupported input")
     issues=[]
+    lines = source.split("\n")
     def warn(node,title,msg):
         issues.append(dict(n=node.lineno-1,type="Warning",title=title,msg=msg))
     for node in ast.walk(tree):
@@ -33,12 +48,28 @@ async def analyze(request: Request):
             for default in node.args.defaults+node.args.kw_defaults:
                 if isinstance(default,(ast.List,ast.Set,ast.Dict)):
                     warn(default,"Shared mutable default","Use None and create a fresh collection inside the function.")
+                    issues[-1]["hint"] = "Example for a list parameter named items"
+                    issues[-1]["example"] = "def collect(items=None):\n    if items is None:\n        items = []\n    return items"
         if isinstance(node,ast.ExceptHandler) and node.type is None:
             warn(node,"Bare except","Catch the specific exception you expect.")
+            issues[-1]["hint"] = "For example, if int(text) may fail, catch ValueError and handle invalid input."
         if isinstance(node,ast.Compare) and len(node.ops)==1 and isinstance(node.ops[0],(ast.Eq,ast.NotEq)) and any(isinstance(v,ast.Constant) and v.value is None for v in (node.left,*node.comparators)):
             warn(node,"None comparison","Use is None or is not None.")
+            right = node.comparators[0]
+            if node.lineno == node.left.end_lineno == right.lineno:
+                raw = lines[node.lineno-1].encode()
+                start, end = node.left.end_col_offset, right.col_offset
+                gap = raw[start:end]
+                if re.fullmatch(rb"\s*(==|!=)\s*", gap):
+                    op = b" is " if isinstance(node.ops[0],ast.Eq) else b" is not "
+                    issues[-1]["replacement"] = (raw[:start]+op+raw[end:]).decode()
         if isinstance(node,ast.BinOp) and isinstance(node.op,(ast.Div,ast.FloorDiv,ast.Mod)) and isinstance(node.right,ast.Constant) and node.right.value==0:
-            warn(node,"Zero divisor","Handle zero before performing the operation.")
+            warn(node.right,"Zero divisor","A zero divisor raises ZeroDivisionError. Enter the nonzero value you intended, or guard against zero.")
+            issue = issues[-1]
+            op = {ast.Div:"/",ast.FloorDiv:"//",ast.Mod:"%"}[type(node.op)]
+            issue["example"] = f'if divisor == 0:\n    print("Cannot divide by zero")\nelse:\n    print(value {op} divisor)'
+            raw = lines[node.right.lineno-1].encode()
+            issue["divisor"] = [raw[:node.right.col_offset].decode(), raw[node.right.end_col_offset:].decode()]
         if len(issues)>=100: break
     return issues
 

@@ -7,6 +7,9 @@ type Issue = {
   title: string
   msg: string
   replacement?: string
+  divisor?: [string,string]
+  hint?: string
+  example?: string
 }
 type Review = {
   items: Issue[]
@@ -18,6 +21,30 @@ type Review = {
 }
 const categories = ['All','Error','Warning','Info'] as const
 const labels = ['All','Errors','Warnings','Info']
+
+function Repair({item,fix}:{item:Issue,fix:Review['fix']}) {
+  const [value,setValue] = useState('')
+  const input=value.trim()
+  const valid=/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(input) && Number.isFinite(Number(input)) && Number(input)!==0
+  const replacement=item.divisor
+    ? valid ? item.divisor[0]+input+item.divisor[1] : undefined
+    : item.replacement
+  if(!item.divisor && !item.hint && !item.example && replacement===undefined)return null
+  return <div className="repair">
+    {item.divisor && <label>New divisor
+      <input autoComplete="off" placeholder="Enter a nonzero number" maxLength={32}
+        value={value} onChange={e=>setValue(e.target.value)}/>
+      {!!value && !valid && <small>Use a nonzero integer or decimal, such as 2 or 0.5.</small>}
+    </label>}
+    {replacement!==undefined && <>
+      <small>Suggested change · Line {item.n+1}</small>
+      <code>{replacement||'Remove this line'}</code>
+      <button onClick={()=>fix({...item,replacement})}>Apply fix</button>
+    </>}
+    {item.hint && <p>{item.hint}</p>}
+    {item.example && <details open={!valid}><summary>{item.divisor?'Alternative: guard against zero':'Example fix'}</summary><code>{item.example}</code></details>}
+  </div>
+}
 
 function Results({items,state,engine,message,jump,fix}: Review) {
   const [filter,setFilter] = useState<typeof categories[number]>('All')
@@ -37,16 +64,12 @@ function Results({items,state,engine,message,jump,fix}: Review) {
     </div>}
     <div id="list">
       {visible.slice(0,limit).map((item,i)=>
-        <article className={item.type} key={i}>
+        <article className={item.type} key={filter+":"+i}>
           <div className="row"><span className="dot"/>{item.type}
             <button className="end" onClick={()=>jump(item.n)}>Line {item.n+1} ↗</button>
           </div>
           <h3>{item.title}</h3><p>{item.msg}</p>
-          {item.replacement!==undefined && <details>
-            <summary>Preview fix</summary>
-            <code>{item.replacement || 'Remove this line'}</code>
-            <button onClick={()=>fix(item)}>Apply fix</button>
-          </details>}
+          <Repair item={item} fix={fix}/>
         </article>)}
       {visible.length>limit && <button onClick={()=>setLimit(limit+50)}>Show more findings</button>}
       {!visible.length && <div className="empty">

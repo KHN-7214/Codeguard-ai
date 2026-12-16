@@ -18,3 +18,17 @@ if __name__ == '__main__':
     assert query('def add_item(item, items=[]):\n    items.append(item)\n    return items').json()[0]['title']=='Shared mutable default'
     assert query('def add_item(item, items=None):\n    if items is None:\n        items = []\n    items.append(item)\n    return items').json()==[]
     print('CodeGuard checks passed')
+
+def test_repairs():
+    for op in ['/', '//', '%']:
+        line = f'print("π", 100 {op} 0)  # preserve comment'
+        issue, = query(line).json()
+        corrected = '2'.join(issue['divisor'])
+        assert corrected == line.replace(f'{op} 0',f'{op} 2')
+        assert query(corrected).json() == []
+    assert query('if x==None:\n    pass').json()[0]['replacement']=='if x is None:'
+    assert query('if x != None:\n    pass').json()[0]['replacement']=='if x is not None:'
+    assert query('if x\n    pass').json()[0]['replacement']=='if x:'
+
+if __name__=='__main__':
+    test_repairs()
