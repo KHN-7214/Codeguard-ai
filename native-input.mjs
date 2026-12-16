@@ -6,7 +6,7 @@ export function prepareNative(text,language,input){
   if(language==='C'&&/(?:\bstd\s*::|#\s*include\s*<iostream>)/.test(mask))
     throw Error('Language mismatch: Select C++ to use iostream.')
   if(!input.trim() && /\b(?:scanf\s*\(|cin\s*>>)/.test(mask))
-    throw Error('Input required: Open Console and enter the values your program reads, separated by spaces or new lines.')
+    throw Error('Input required: Enter values above, separated by spaces or new lines. Then choose Run again.')
   const edits=[]
   const param=/\bvoid\b/.exec(main[0])
   if(param)edits.push([main.index+param.index,4,'    '])

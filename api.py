@@ -6,6 +6,13 @@ from fastapi.staticfiles import StaticFiles
 app = FastAPI()
 app.add_middleware(CORSMiddleware, allow_origins=os.getenv("FRONTEND_ORIGIN","").split(","), allow_methods=["POST"], allow_headers=["Content-Type"])
 
+@app.middleware("http")
+async def worker_isolation(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    response.headers["Cross-Origin-Embedder-Policy"] = "require-corp"
+    return response
+
 @app.get("/health")
 def health():
     return {"ok": True}

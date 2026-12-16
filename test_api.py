@@ -42,3 +42,12 @@ def test_logic():
 if __name__=='__main__':
     test_logic()
     print('CodeGuard checks passed')
+
+def test_interactive_headers():
+    for path in ['/', '/app.js']:
+        headers = client.get(path).headers
+        assert headers['cross-origin-opener-policy'] == 'same-origin'
+        assert headers['cross-origin-embedder-policy'] == 'require-corp'
+
+if __name__ == '__main__':
+    test_interactive_headers()

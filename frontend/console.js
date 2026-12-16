@@ -3,6 +3,46 @@
   const panel=byId('outputPanel'),button=byId('executeJS'),status=byId('execState')
   const input=byId('stdin'),output=byId('stdout'),errors=byId('runtimeError')
   let worker=null,timer,started,active
+  const again=byId('runAgain'),inputHintNode=byId('inputHint'),answer=byId('answerText')
+  const live=byId('liveEnabled'),canAsk=window.crossOriginIsolated===true && typeof SharedArrayBuffer==='function'
+  let channel,waiting=false,pauseStart=0,budget=5000,armedAt=0
+  function focusInput(){
+    open()
+    const target=waiting?answer:input
+    panel.scrollTop=0
+    target.focus({preventScroll:true})
+    target.scrollIntoView?.({block:'nearest'})
+  }
+  function waitMode(on){
+    waiting=on
+    byId('normalInput').hidden=on
+    byId('liveBox').hidden=!on
+  }
+  function arm(){
+    armedAt=performance.now()
+    timer=setTimeout(()=>finish('Timed out','Execution time limit reached.'),Math.max(0,budget))
+  }
+  function send(end){
+    if(!worker||!channel||!waiting)return
+    clearTimeout(timer)
+    const data=new TextEncoder().encode(answer.value)
+    const state=new Int32Array(channel,0,2)
+    new Uint8Array(channel,8).set(data)
+    Atomics.store(state,1,end?-1:data.length)
+    started+=performance.now()-pauseStart
+    waitMode(false)
+    status.textContent='Running…'
+    arm()
+    Atomics.store(state,0,1)
+    Atomics.notify(state,0)
+  }
+  byId('answerForm').onsubmit=e=>{e.preventDefault();send(false)}
+  byId('endInput').onclick=()=>send(true)
+  byId('editInput').onclick=focusInput
+  again.onclick=()=>button.click()
+  input.onkeydown=e=>{
+    if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!worker){e.preventDefault();button.click()}
+  }
   const isNative=()=>active==='C'||active==='C++'
   const supported=['Python','JavaScript','C','C++']
   const runLabel=()=>'▶ Run '+(active==='JavaScript'?'JS':active)
@@ -39,6 +79,10 @@ int main() {
     clearTimeout(timer)
     worker?.terminate()
     worker=null
+    channel=null
+    waitMode(false)
+    again.textContent='Run again'
+    inputHintNode.hidden=true
     button.textContent=runLabel()
     output.dataset.result=text
     byId('runStats').textContent=started?Math.round(performance.now()-started)+' ms incl. startup · '+new TextEncoder().encode(text).length+' output bytes':''
@@ -61,13 +105,20 @@ int main() {
     const hint=Object.hasOwn(hints,kind)?hints[kind]:''
     errors.textContent=hint?error+'\n\nTip: '+hint:error
     errors.hidden=!error
+    output.scrollTop=0
+    if(kind==='Input required'||kind==='EOFError'){
+      inputHintNode.textContent='Add the missing input here, then press Ctrl + Enter or Run again.'
+      inputHintNode.hidden=false
+      status.textContent='Needs input'
+      focusInput()
+    }
   }
   function open(){
     panel.hidden=false
     byId('toggleConsole').setAttribute('aria-expanded','true')
   }
   byId('toggleConsole').onclick=()=>{
-    if(panel.hidden)return open()
+    if(panel.hidden)return focusInput()
     panel.hidden=true
     byId('toggleConsole').setAttribute('aria-expanded','false')
   }
@@ -84,6 +135,9 @@ int main() {
     if(!source.trim())return finish('Ready','Enter some '+active+' first.')
     if(new TextEncoder().encode(source).length>100000)return finish('Too large','Use a script up to 100 KB.')
     if(input.value.length>131072)return finish('Too large','Use up to 131,072 input characters.')
+    inputHintNode.hidden=true
+    again.textContent='Stop'
+    budget=5000
     started=performance.now()
     window.showText()
     output.dataset.result=''
@@ -97,17 +151,35 @@ int main() {
       const current=new Worker('runner.js',{type:'module'})
       worker=current
       current.onmessage=({data})=>{
-        if(worker===current)finish(data.state,data.error,data.output)
+        if(worker!==current)return
+        if(data.state==='Waiting'&&channel){
+          clearTimeout(timer)
+          pauseStart=performance.now()
+          budget-=pauseStart-armedAt
+          status.textContent='Waiting for input'
+          waitMode(true)
+          answer.value=''
+          byId('question').textContent=data.output.trimEnd().split('\n').pop()?.slice(-150)||'Input requested'
+          output.textContent=data.output
+          output.dataset.result=data.output
+          focusInput()
+          timer=setTimeout(()=>finish('Stopped','Input timed out after two minutes.',data.output),120000)
+          return
+        }
+        finish(data.state,data.error,data.output)
       }
       current.onerror=()=>{if(worker===current)finish('Unavailable','Restart start.cmd and refresh to load the runtime.')}
-      timer=setTimeout(()=>finish('Timed out','Worker stopped after 5 seconds including startup.'),5000)
-      current.postMessage({source,input:input.value,language:active})
+      channel=canAsk&&!isNative()&&live.checked?new SharedArrayBuffer(8+16384):null
+      arm()
+      current.postMessage({source,input:input.value,language:active,channel})
     }catch{finish('Unavailable','This browser could not start the execution worker.')}
   }
   window.syncConsole=language=>{
     if(active!==language){
       if(worker)finish('Stopped','Language changed.')
       active=language
+      byId('liveOption').hidden=!canAsk||isNative()
+      live.checked=active==='Python' 
       button.textContent=runLabel()
       byId('loadNative').hidden=!isNative()
       byId('inputLabel').textContent=isNative()?'Input · separate values with spaces or new lines':active==='Python'?'Input · one line per input()':'Input · readline() or readAll()'

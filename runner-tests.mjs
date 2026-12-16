@@ -58,3 +58,30 @@ if(isMainThread){
   assert.equal((await run('int main(){while(1){} return 0;}','','C')).state,'Timed out')
   console.log('C and C++ subset tests passed')
 }
+
+async function interactive(language,source,answers){
+  const channel=new SharedArrayBuffer(16392)
+  const state=new Int32Array(channel,0,2)
+  const worker=new Worker(new URL(import.meta.url),{workerData:{source,input:'',language,channel}})
+  try{
+    return await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(Error('Interactive test timed out')),7000)
+      worker.once('error',e=>{clearTimeout(timer);reject(e)})
+      worker.on('message',result=>{
+        if(result.state!=='Waiting'){clearTimeout(timer);resolve(result);return}
+        const answer=answers.shift()
+        const bytes=new TextEncoder().encode(answer??'')
+        new Uint8Array(channel,8).set(bytes)
+        Atomics.store(state,1,answer===undefined?-1:bytes.length)
+        Atomics.store(state,0,1)
+        Atomics.notify(state,0)
+      })
+    })
+  }finally{await worker.terminate()}
+}
+if(isMainThread){
+  assert.equal((await interactive('Python','a=int(input())\nb=int(input())\nprint(a+b)',['3','5'])).output,'8\n')
+  assert.equal((await interactive('JavaScript','console.log(prompt(),readline())',['Hello','Harsha'])).output,'Hello Harsha\n')
+  assert.equal((await interactive('JavaScript','console.log(readline()===null)',[])).output,'true\n')
+  console.log('Interactive input tests passed')
+}

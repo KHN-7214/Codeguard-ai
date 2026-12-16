@@ -71,3 +71,9 @@ Choose C or C++, then Load example and confirm replacing the editor and input. R
 Both modes use JSCPP inside QuickJS WebAssembly in a disposable worker. C mode supports C-style programs within the interpreter's C++ subset, not a separate standards-compliant C compiler. Programs need a no-argument int main. The runner adapts main(void), std::cin, std::cout, std::endl and implicit return zero in a temporary copy. The editor and downloaded file are unchanged. Supported examples include basic arithmetic, loops, arrays and some stdio.h and iostream operations.
 
 Expect differences from GCC, especially with strings, complex pointers, numeric conversions, incomplete input, large programs, templates and unavailable headers such as vector. Check results with a native compiler for coursework. No system file access or linked external libraries. The worker uses a 32 MiB guest heap, a two-second execution deadline and a five-second total worker timeout. Use trusted snippets only. Analyze remains a separate basic static check.
+
+## Retry without restarting
+
+Open Console or select Edit input. Change values, then click Run again or press Ctrl + Enter in the input box. This reruns the same editor contents without reloading the page. C and C++ read the full input before running. For missing input, the console returns focus to the input field.
+
+On localhost with cross-origin isolation, Python input() and JavaScript prompt()/readline() support Ask for more input during a run. It defaults on for Python and off for JavaScript so existing read-until-EOF loops still finish. After prefilled lines run out, enter a line and press Enter, or choose End input. The two-second execution timer pauses while waiting. A prompt expires after two minutes. Limits are 100 prompts and 4,096 characters per response, subject to the total input cap. Responses are for that run only. Where the option is unavailable, prefill input and use Run again.

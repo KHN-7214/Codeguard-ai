@@ -4,7 +4,7 @@ import variant from '@jitl/quickjs-wasmfile-release-sync'
 import wasm from '@jitl/quickjs-wasmfile-release-sync/wasm'
 
 // One VM and one worker per run. Only text input and text output cross the boundary.
-globalThis.onmessage=async ({data:{source,input,language}})=>{
+globalThis.onmessage=async ({data:{source,input,language,channel}})=>{
   const python=language==='Python'
   const cpp=language==='C'||language==='C++'
   let output='',expired=false,full=false
@@ -19,7 +19,7 @@ globalThis.onmessage=async ({data:{source,input,language}})=>{
     const rt=vm.runtime
     rt.setMemoryLimit((python||cpp?32:16)*1024*1024)
     rt.setMaxStackSize(512*1024)
-    const deadline=performance.now()+2000
+    let deadline=performance.now()+2000
     rt.setInterruptHandler(()=>expired=performance.now()>=deadline)
     const write=vm.newFunction('write',arg=>{
       if(full||!arg||vm.typeof(arg)!=='string')return
@@ -33,7 +33,26 @@ globalThis.onmessage=async ({data:{source,input,language}})=>{
     const stdin=vm.newString(input)
     vm.setProp(vm.global,'__stdin',stdin)
     stdin.dispose()
-    const boot=vm.evalCode(`((write,stdin)=>{
+    let ended=false,requests=0,received=input.length
+    const ask=vm.newFunction('ask',()=>{
+      if(!channel||ended||requests>=100||received>=131072)return vm.null
+      const state=new Int32Array(channel,0,2)
+      Atomics.store(state,0,0)
+      const start=performance.now()
+      postMessage({state:'Waiting',output,index:++requests})
+      const timedOut=Atomics.wait(state,0,0,120000)==='timed-out'
+      deadline+=performance.now()-start
+      const length=Atomics.load(state,1)
+      if(timedOut||length<0){ended=true;return vm.null}
+      const value=new TextDecoder().decode(new Uint8Array(channel,8,length))
+      received+=value.length
+      if(received>131072){ended=true;return vm.null}
+      return vm.newString(value)
+    })
+    vm.setProp(vm.global,'__ask',ask)
+    ask.dispose()
+    const boot=vm.evalCode(`((write,stdin,ask)=>{
+      delete globalThis.__ask
       delete globalThis.__write
       delete globalThis.__stdin
       const lines=stdin===''?[]:stdin.split(/\\r?\\n/)
@@ -45,10 +64,10 @@ globalThis.onmessage=async ({data:{source,input,language}})=>{
         return String(v)
       }).join(' '))
       globalThis.console={log,info:log,warn:(...a)=>log('Warning:',...a),error:(...a)=>log('Error:',...a)}
-      globalThis.prompt=(question)=>{if(question)log(question);return lines[index++]??null}
+      globalThis.prompt=(question)=>{if(question)log(question);return lines[index++]??ask()}
       globalThis.readAll=()=>stdin
-      globalThis.readline=()=>lines[index++]??null
-    })(__write,__stdin)`,'setup.js',{type:'global'})
+      globalThis.readline=()=>lines[index++]??ask()
+    })(__write,__stdin,__ask)`,'setup.js',{type:'global'})
     if(boot.error)return finish('Unavailable','Could not initialize the console.')
     boot.value.dispose()
     function describe(handle){

@@ -120,3 +120,14 @@ body select option:checked {color:HighlightText;background-color:Highlight}
 .canvasBox{height:240px;position:relative}
 .expanded .canvasBox{height:48vh}
 #dataNote{margin:5px 0}
+#outputPanel{padding-top:0;scroll-padding-top:64px}
+.consoleControls{position:sticky;top:0;background:var(--panel);z-index:2;padding:9px 0;border-bottom:1px solid var(--line)}
+#outputPanel .consoleHead{gap:5px}
+.consoleHead b{font-size:12px}
+#outputPanel #inputHint{color:var(--yellow);margin:6px 0}
+#liveBox{margin:10px 0}
+#answerText{flex:1;min-width:120px;background:var(--bg);color:var(--text);padding:9px;border:1px solid var(--mint);border-radius:6px}
+#question{margin-bottom:8px;overflow-wrap:anywhere}
+#outputPanel #liveOption{font-size:12px;color:var(--mut)}
+#liveEnabled{accent-color:var(--mint)}
+#stdin:focus{outline:2px solid var(--mint);outline-offset:1px}
