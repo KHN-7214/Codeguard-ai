@@ -38,3 +38,15 @@ Format loads a local Prettier bundle for JavaScript, TypeScript or JSON. Review 
 ## Guest access
 
 Open Workspace directly without signing in. All editor, analyzer, formatting, fix, download and local project features must remain available to guests. When local storage is unavailable, projects and preferences last only for this page session. Download code before leaving. Account registration and cross-device sync are not enabled. Future account services must be opt-in and must not automatically upload guest projects.
+
+## JavaScript console
+
+Open Workspace, select JavaScript, click Console and provide one line per prompt() or readline(). Run JS executes the current script in a new QuickJS WebAssembly VM inside a dedicated module worker. Analyze never executes it. Stop cancels a run. The console shows output at completion. The last line below prints 20 for inputs 8 and 12.
+
+    const a = Number(readline())
+    const b = Number(readline())
+    console.log(a + b)
+
+The VM exposes no browser DOM, network, Node, timers or module imports. Use synchronous scripts. No automatic package installation. Limits are 100 KB source, 8,192 input characters, 32,768 output characters, a 16 MiB VM allocation limit and a 2 second interrupt deadline. A 5 second worker deadline includes startup. VM limits do not cover all browser memory. This is a local development tool, not a guarantee of isolation against hostile scripts. Only run code you trust.
+
+After npm run build, use npm run test:runner to test the bundled runner. Other languages support analysis only.

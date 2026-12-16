@@ -155,9 +155,10 @@ function applyBatch(selected,source,version,compare=false){
 }
 let sequence=0
 const endpoint=document.querySelector('meta[name=python-api]').content
-engine.textContent='Analyze code uses the local FastAPI server for Python. Other languages use browser rules. No submitted code is executed.'
+engine.textContent='Analyze code uses the local FastAPI server for Python. Other languages use browser rules. Analysis never runs code. Run JS explicitly executes JavaScript in a separate browser worker.'
 function display(state,message){
  const python=lang.value==='Python'
+ window.syncConsole?.(lang.value)
  formatBtn.hidden=!['JavaScript','TypeScript','JSON'].includes(lang.value)
  run.disabled=state==='checking'
  run.lastChild.textContent=run.disabled?'Checking…':python?'Analyze Python':'Analyze code'

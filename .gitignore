@@ -225,3 +225,4 @@ __marimo__/
 node_modules/
 frontend/review.js*
 frontend/format.js*
+frontend/runner.js*

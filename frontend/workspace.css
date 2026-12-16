@@ -91,3 +91,15 @@ body select option:checked {color:HighlightText;background-color:Highlight}
 #oldDoc .changed{background:color-mix(in srgb,var(--red) 14%,transparent)}
 #newDoc .changed{background:color-mix(in srgb,var(--mint) 14%,transparent)}
 @media(max-width:650px){.diffGrid{grid-template-columns:1fr}}
+.editTools #executeJS{background:var(--mint);color:var(--ink);padding:8px 12px}
+#outputPanel{border-top:1px solid var(--line);padding:10px 16px;max-height:43%;overflow:auto;font-size:13px}
+#outputPanel label,#outputPanel small{display:block;color:var(--mut);margin-top:7px}
+#outputPanel button{padding:5px 8px;font-size:12px}
+#stdin{display:block;position:static;resize:vertical;height:48px;min-height:32px;color:var(--text);padding:5px 8px;font:13px/18px monospace;border-radius:6px;border:1px solid var(--line);background:var(--bg);margin:6px 0}
+#stdin:focus{border-color:var(--mint)}
+#outputPanel .out{background:var(--bg);padding:9px;min-height:42px;border-radius:6px}
+.out code{display:block;font:13px/1.55 monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+#execState{color:var(--mint);font-size:12px}
+#runtimeError{color:var(--red)}
+#studio section:has(#outputPanel:not([hidden])){min-height:710px}
+@media(max-width:950px){#studio section:has(#outputPanel:not([hidden])){height:760px}}
