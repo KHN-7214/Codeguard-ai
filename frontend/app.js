@@ -16,9 +16,16 @@ function scan(src,L){
  for(let c of s)if('([{'.includes(c))stack.push([c,n]);else if(')]}'.includes(c)&&stack.pop()?.[0]!=='([{'[')]}'.indexOf(c)])add('Error','Unexpected closing bracket','Check the matching opening bracket.')
  if(/\/\s*0(?![.\w])/.test(s))add('Error','Division by zero','Check the divisor before dividing. Use a nonzero value or handle zero separately.')
  if(js&&/\b(?:let|var|const)\s+\w+\s*=\s*;/.test(s))add('Error','Missing expression','Provide a value after the assignment operator.')
- if(!py&&L!=='Go'&&/\b(?:if|while)\s*\(\s*\w+\s*=(?!=|>)/.test(s))add('Error','Assignment in condition','This assigns a value. If you intended a comparison, use '+(js?'===':'==')+' instead.',change(/=(?!=|>)/,js?'===':'=='))
- if(js&&/(?<![=!=<>])(?:==|!=)(?!=)/.test(s))add('Warning','Loose equality comparison','Use strict equality to avoid unexpected type conversion.',change(/(?<![=!<>])(?:==|!=)(?!=)/,'$&='))
- if(js&&/\bvar\b/.test(s))add('Warning','Function-scoped variable','Consider let for block scope. Check any references outside this block.',change(/\bvar\b/,'let'))
+ if(!py&&L!=='Go'&&/\b(?:if|while)\s*\(\s*\w+\s*=(?!=|>)/.test(s))add('Error','Assignment in condition','This assigns a value. If you intended a comparison, use '+(js?'===':'==')+' instead.',change(/(\b(?:if|while)\s*\(\s*\w+\s*)=(?!=|>)/,js?'$1===':'$1=='))
+ if(js){
+   for(const m of s.matchAll(/(?<![=!<>])(?:==|!=)(?!=)/g)){
+     const at=m.index+2
+     add('Warning','Loose equality comparison','Strict equality avoids type conversion.',line.slice(0,at)+'='+line.slice(at))
+   }
+   for(const m of s.matchAll(/\bvar\b(?=\s+[a-zA-Z_$])/g)){
+     add('Warning','Function-scoped variable','Use block scope.',line.slice(0,m.index)+'let'+line.slice(m.index+3))
+   }
+ }
  if(js&&/^\s*console\.log\(.*\);?\s*$/.test(s))add('Info','Debug logging','Remove this log before release if it is only used for debugging.','')
  if(py&&/^\s*(if|def|for|while|elif|else|class|try|except)\b.*[^:\s\\,]\s*$/.test(s)&&!s.includes(':'))add('Error','Missing colon','Python block headers end with a colon.',line.trimEnd()+':')
  if(py&&/\b(is|==)\s*None/.test(s)&&/==\s*None/.test(s))add('Warning','None comparison','Use identity comparison for None.',change(/==\s*None/,'is None'))
@@ -29,15 +36,47 @@ function scan(src,L){
  if(L==='JSON')try{JSON.parse(src)}catch(e){out.push({n:Number(e.message.match(/line (\d+)/)?.[1]||1)-1,type:'Error',title:'Invalid JSON',msg:e.message})}
  return out
 }
-function pos(){let a=code.value.slice(0,code.selectionStart).split('\n');position.textContent='Ln '+a.length+', Col '+(a.at(-1).length+1)}
-function sync(){paint.scrollTop=code.scrollTop;paint.scrollLeft=code.scrollLeft}
-function draw(){
- let a=code.value.split('\n'),marks=new Map(issues.map(x=>[x.n,x.type]))
- lines.textContent=a.length+' lines'
- paint.innerHTML=a.map((l,i)=>'<div class="'+(marks.get(i)||'')+'"><i>'+(i+1)+'</i>'+escapeHTML(l).replace(/(\/\/.*|#.*)|("[^"]*"|'[^']*')|\b(function|const|let|var|if|else|return|for|while|def|class|public|int|void|import|in|new|true|false)\b|(\b\d+\b)|(\w+)(?=\()/g,(m,c,q,k,d)=>c?'<span style="color:var(--mut)">'+m+'</span>':q?'<small>'+m+'</small>':k?'<span>'+m+'</span>':d?'<u>'+m+'</u>':'<strong>'+m+'</strong>')+' </div>').join('')
- pos();sync()
+const code=window.mountEditor(editorHost,dirty,()=>analyze(true))
+const jump=n=>code.jump(n)
+let previous=[]
+function editHistory(back){
+ if(code.history(back)){previous=[];analyze()}
+ else toast(back?'Nothing to undo':'Nothing to redo')
 }
-function jump(n){let a=code.value.split('\n'),start=a.slice(0,n).join('\n').length+(n?1:0);code.focus();code.setSelectionRange(start,start+(a[n]?.length||0));code.scrollTop=Math.max(0,n*27-90)}
+undoEdit.onclick=()=>editHistory(true)
+redoEdit.onclick=()=>editHistory(false)
+findText.onclick=()=>code.search()
+function applyBatch(selected,source,version){
+ if(version!==sequence||source!==code.value)return toast('Code changed. Analyze again.')
+ const rows=source.split('\n'),groups=new Map()
+ for(const item of selected){
+   const old=rows[item.n],next=item.replacement
+   if(old===undefined||next===undefined||next===old)continue
+   let start=0,end=0
+   while(start<old.length&&old[start]===next[start])start++
+   while(end<Math.min(old.length,next.length)-start&&old[old.length-end-1]===next[next.length-end-1])end++
+   const group=groups.get(item.n)||[]
+   group.push({start,stop:old.length-end,text:next.slice(start,next.length-end),item})
+   groups.set(item.n,group)
+ }
+ const applied=[]
+ for(const [line,group] of groups){
+   group.sort((a,b)=>b.start-a.start)
+   let boundary=Infinity
+   for(const patch of group){
+     if(patch.stop>=boundary)continue
+     rows[line]=rows[line].slice(0,patch.start)+patch.text+rows[line].slice(patch.stop)
+     boundary=patch.start
+     applied.push(patch.item)
+   }
+ }
+ if(!applied.length)return
+ previous=applied
+ code.replace(rows.join('\n'))
+ analyze()
+ jump(applied[0].n)
+ toast(applied.length+' change'+(applied.length===1?'':'s')+' applied · Undo to restore')
+}
 let sequence=0
 const endpoint=document.querySelector('meta[name=python-api]').content
 engine.textContent='Analyze code uses the local FastAPI server for Python. Other languages use browser rules. No submitted code is executed.'
@@ -45,15 +84,9 @@ function display(state,message){
  const python=lang.value==='Python'
  run.disabled=state==='checking'
  run.lastChild.textContent=run.disabled?'Checking…':python?'Analyze Python':'Analyze code'
- draw()
- window.renderReview({items:issues,state,engine:python?'Python API':'Browser',message,jump,fix(item){
-   const rows=code.value.split('\n')
-   rows[item.n]=item.replacement
-   code.value=rows.join('\n')
-   analyze()
-   jump(item.n)
-   toast('Fix applied · Previous code in History')
- }})
+ code.draw(lang.value,issues)
+ const source=code.value,version=sequence,rows=source.split('\n')
+ window.renderReview({items:issues.map(x=>({...x,before:rows[x.n]})),state,engine:python?'Python API':'Browser',message,jump,previous,fix:items=>applyBatch(items,source,version)})
 }
 async function analyze(manual=false){
  const id=++sequence,src=code.value,l=lang.value
@@ -83,17 +116,17 @@ async function analyze(manual=false){
  if(saved[0]?.src!==code.value||saved[0]?.l!==lang.value)saved.unshift({src:code.value,l:lang.value,time:new Date().toLocaleTimeString()});saved.length=Math.min(saved.length,20)
 }
 function dirty(){
+ previous=[]
  sequence++
  issues=[]
  display('ready','Press Ctrl + Enter or use the analyze button.')
 }
-code.oninput=dirty;code.onscroll=sync;code.onkeyup=code.onclick=pos;lang.onchange=dirty;run.onclick=()=>analyze(true)
-code.onkeydown=e=>{if(e.key==='Tab'){e.preventDefault();code.setRangeText('    ',code.selectionStart,code.selectionEnd,'end');dirty()}if(e.ctrlKey&&e.key==='Enter')analyze(true)}
+lang.onchange=dirty;run.onclick=()=>analyze(true)
 workspace.onclick=()=>code.focus();theme.onclick=()=>document.body.classList.toggle('light')
-clearBtn.onclick=()=>{code.value='';dirty();code.focus()}
+clearBtn.onclick=()=>{code.replace('');dirty();code.focus()}
 copy.onclick=async()=>{try{await navigator.clipboard.writeText(code.value);toast('Copied')}catch{code.select();toast('Press Ctrl+C to copy')}}
 download.onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([code.value]));a.download='code.'+languages[lang.value];a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-upload.onclick=()=>file.click();file.onchange=async()=>{let f=file.files[0];if(!f)return;file.value='';let l=Object.keys(languages).find(k=>languages[k]===f.name.split('.').pop().toLowerCase());if(!l||f.size>100000)return toast('Choose a supported source file under 100 KB');lang.value=l;code.value=await f.text();analyze()}
+upload.onclick=()=>file.click();file.onchange=async()=>{let f=file.files[0];if(!f)return;file.value='';let l=Object.keys(languages).find(k=>languages[k]===f.name.split('.').pop().toLowerCase());if(!l||f.size>100000)return toast('Choose a supported source file under 100 KB');previous=[];lang.value=l;code.value=await f.text();analyze()}
 code.value=`// Calculate the final cart price
 function calculateTotal(items, isMember) {
     let total = 0;
@@ -133,7 +166,7 @@ function route(){
 document.querySelectorAll('nav button').forEach((b,i)=>{b.title=b.textContent;b.dataset.page=Object.keys(views)[i];b.onclick=()=>location.hash=b.dataset.page})
 onhashchange=route
 function openFile(x){
- code.value=x.src;lang.value=x.l;code.setSelectionRange(0,0);code.scrollTop=0;analyze();location.hash='workspace'
+ previous=[];code.value=x.src;lang.value=x.l;analyze();location.hash='workspace'
 }
 function renderFiles(container,files,persistent){
  container.replaceChildren()
@@ -222,4 +255,4 @@ splitter.onkeydown=e=>{
  resizeEditor(next[e.key])
  localStorage.cgWidth=width
 }
-code.setSelectionRange(0,0);pos();route()
+route()

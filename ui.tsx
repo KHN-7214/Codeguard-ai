@@ -1,7 +1,9 @@
+import './editor'
 import {createRoot} from 'react-dom/client'
 import {useState} from 'react'
 
 type Issue = {
+  before: string
   n: number
   type: 'Error' | 'Warning' | 'Info'
   title: string
@@ -17,18 +19,48 @@ type Review = {
   engine: string
   message?: string
   jump: (line: number) => void
-  fix: (item: Issue) => void
+  fix: (items: Issue[]) => void
+  previous: Issue[]
 }
 const categories = ['All','Error','Warning','Info'] as const
 const labels = ['All','Errors','Warnings','Info']
 
-function Repair({item,fix}:{item:Issue,fix:Review['fix']}) {
-  const [value,setValue] = useState('')
+const teaching:Record<string,[string,string]>={
+  'Assignment in condition':['A single = changes the variable. The condition then tests the assigned value.','Compare values in the condition and keep assignments on their own line.'],
+  'Loose equality comparison':['JavaScript can convert different types before comparing them. For example, 0 == false is true.','Use === or !== for a type-sensitive comparison. Convert values explicitly if needed.'],
+  'Function-scoped variable':['A var declaration can be accessed outside the block where it appears.','Prefer const for fixed bindings and let for values that change. Check scope before switching.'],
+  'Debug logging':['A debug log writes to the console on every call.','Keep intentional logging. Remove temporary output only after checking for side effects.'],
+  'Missing expression':['An assignment needs a value on its right side.','Initialize the variable with a meaningful value before the semicolon.'],
+  'Zero divisor':['Division, floor division and remainder need a nonzero divisor. Python raises ZeroDivisionError here.','Check the divisor before the operation and decide what your program should do for zero.'],
+  'Division by zero':['A zero divisor can produce a nonfinite value or fail at runtime, depending on the language.','Validate the denominator first and test zero explicitly.'],
+  'None comparison':['Equality can call a custom comparison method. Identity checks test for the single None object.','Write x is None or x is not None.'],
+  'Shared mutable default':['Python creates a default collection once, so calls can share changes.','Use None as the default and initialize a new collection inside the function.'],
+  'Bare except':['A bare except can hide unrelated failures and intercept a keyboard interrupt.','Catch only the exceptions you expect and handle them explicitly.'],
+  'Unexpected closing bracket':['This closing bracket has no matching opener at this position.','Pair each opening bracket with its own closing bracket, starting with the innermost pair.'],
+  'Empty control body':['The semicolon can finish the control statement before the intended body.','Use braces around the body unless an empty statement is intentional.'],
+  'Repeated return':['A return statement expects an expression or the end of the statement.','Write return once, followed by the value to send back.'],
+  'Invalid JSON':['The JSON parser could not read this structure.','Check double quotes, commas and paired braces near the reported location.']
+}
+function Lesson({item}:{item:Issue}){
+  const [why,tip]=teaching[item.title]??(item.title.startsWith('Unclosed')
+    ? ['An opening bracket was left unmatched.','Close nested pairs in reverse order.']
+    : item.msg.includes("expected ':'")?['Python needs a colon before an indented block.','End block headers such as if, for and def with a colon.']
+    : [item.msg,item.hint||'Inspect the marked expression and test the corrected case.'])
+  return <div className="lesson"><p><b>Why it happens</b> {why}</p>
+    <p><b>How to avoid it</b> {tip}</p></div>
+}
+
+function suggestion(item:Issue,value:string){
   const input=value.trim()
   const valid=/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(input) && Number.isFinite(Number(input)) && Number(input)!==0
   const replacement=item.divisor
     ? valid ? item.divisor[0]+input+item.divisor[1] : undefined
     : item.replacement
+  return {replacement,valid}
+}
+
+function Repair({item,fix,value,setValue}:{item:Issue,fix:Review['fix'],value:string,setValue:(v:string)=>void}) {
+  const {replacement,valid}=suggestion(item,value)
   if(!item.divisor && !item.hint && !item.example && replacement===undefined)return null
   return <div className="repair">
     {item.divisor && <label>New divisor
@@ -37,16 +69,22 @@ function Repair({item,fix}:{item:Issue,fix:Review['fix']}) {
       {!!value && !valid && <small>Use a nonzero integer or decimal, such as 2 or 0.5.</small>}
     </label>}
     {replacement!==undefined && <>
+      <small>Before</small><code className="before">{item.before}</code>
       <small>Suggested change · Line {item.n+1}</small>
       <code>{replacement||'Remove this line'}</code>
-      <button onClick={()=>fix({...item,replacement})}>Apply fix</button>
+      <button onClick={()=>fix([{...item,replacement}])}>Apply fix</button>
     </>}
     {item.hint && <p>{item.hint}</p>}
     {item.example && <details open={!valid}><summary>{item.divisor?'Alternative: guard against zero':'Example fix'}</summary><code>{item.example}</code></details>}
   </div>
 }
 
-function Results({items,state,engine,message,jump,fix}: Review) {
+function Results({items,state,engine,message,jump,fix,previous}: Review) {
+  const [inputs,setInputs]=useState<Map<Issue,string>>(new Map())
+  const ready=items.flatMap(item=>{
+    const {replacement}=suggestion(item,inputs.get(item)||'')
+    return item.type==='Info'||replacement===undefined?[]:[{...item,replacement}]
+  })
   const [filter,setFilter] = useState<typeof categories[number]>('All')
   const [limit,setLimit] = useState(50)
   const visible = items.filter(item=>filter==='All'||filter===item.type)
@@ -62,14 +100,22 @@ function Results({items,state,engine,message,jump,fix}: Review) {
         {labels[i]} <b>{kind==='All'?items.length:items.filter(x=>x.type===kind).length}</b>
       </button>)}
     </div>}
+    {state==='complete' && ready.length>0 && <div className="batch">
+      <span>All filters · Review changes before applying. Info stays optional.</span>
+      <button className="primary" onClick={()=>fix(ready)}>Fix all ({ready.length})</button>
+    </div>}
     <div id="list">
+      {previous.length>0 && <details className="recap"><summary>Review changes ({previous.length})</summary>
+        {previous.map((x,i)=><article key={i}><h3>Line {x.n+1} · {x.title}</h3>
+          <Lesson item={x}/><code className="before">{x.before}</code><code>{x.replacement||'Removed'}</code></article>)}
+      </details>}
       {visible.slice(0,limit).map((item,i)=>
         <article className={item.type} key={filter+":"+i}>
           <div className="row"><span className="dot"/>{item.type}
             <button className="end" onClick={()=>jump(item.n)}>Line {item.n+1} ↗</button>
           </div>
-          <h3>{item.title}</h3><p>{item.msg}</p>
-          <Repair item={item} fix={fix}/>
+          <h3>{item.title}</h3>{item.title==="Python syntax" && <p>{item.msg}</p>}<Lesson item={item}/>
+          <Repair item={item} fix={fix} value={inputs.get(item)||''} setValue={v=>setInputs(new Map(inputs).set(item,v))}/>
         </article>)}
       {visible.length>limit && <button onClick={()=>setLimit(limit+50)}>Show more findings</button>}
       {!visible.length && <div className="empty">

@@ -24,3 +24,7 @@ Choose Python and try this example with Analyze Python:
 Expect Python API · complete and a Zero divisor warning on line 2. Change 0 to b and repeat. This removes the literal zero warning. Callers can still pass zero.
 
 The React and TypeScript results panel works alongside the original JavaScript editor. Python uses the local FastAPI parser with a 100 KB limit. Other languages use browser rules. Neither executes submissions. Checks can miss bugs. History is session-only and saved snapshots are local to this browser origin. Keep this development server on localhost.
+
+## Editor and batch review
+
+CodeMirror provides completion (Ctrl + Space), folding, indentation and find/replace (Ctrl + F). Press Escape then Tab to move keyboard focus out of the editor. Ctrl + Enter runs the selected analyzer. The React review panel explains each diagnosis. Fix all applies available error and warning suggestions across filters, skipping conflicting edits and missing inputs. Review previews first. Suggestions can change behavior, especially JavaScript equality and scope. Info changes remain optional. Use Review changes to read explanations after applying a batch. The editor Undo button reverses the batch in one step and reruns analysis. Python parsing may report only the first syntax error until it is corrected.
