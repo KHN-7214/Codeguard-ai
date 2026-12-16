@@ -52,7 +52,8 @@ function Results({items,state,engine,message,jump,fix}: Review) {
       {!visible.length && <div className="empty">
         <h3>{state==='failed'?'Check interrupted':state==='checking'?'Checking your code…':
              state==='ready'?'Ready to analyze':items.length?'No matches':'No issues detected'}</h3>
-        <p>{message || (items.length?'Try another filter.':'Run your own tests to verify behavior.')}</p>
+        <p>{message || (items.length?'This filter hides the current findings.':'Run your own tests to verify behavior.')}</p>
+        {items.length>0 && <button style={{margin:'16px auto'}} onClick={()=>setFilter('All')}>Show all ({items.length})</button>}
       </div>}
     </div>
     <footer><span className="dot"/>{engine==='Python API'?'Local Python parser · No code execution':'Browser rules · No code execution'}</footer>
