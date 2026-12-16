@@ -1,3 +1,39 @@
+// Never wait for an account or network request to initialize the workspace.
+let browserStore
+try{
+  const store=window.localStorage
+  const probe='cg-probe-'+Math.random()
+  store.setItem(probe,'1')
+  store.removeItem(probe)
+  browserStore=store
+}catch{}
+const temporary=!browserStore
+const memory=new Map()
+function readSetting(key){
+  try{return browserStore?browserStore.getItem(key):memory.get(key)}
+  catch{return null}
+}
+function saveSetting(key,value){
+  if(browserStore)browserStore.setItem(key,String(value))
+  else memory.set(key,String(value))
+}
+function preference(key,value){
+  try{saveSetting(key,value)}catch{toast('Preference changed for this session only')}
+}
+function readList(key){
+  try{
+    const data=JSON.parse(readSetting(key)||'[]')
+    if(Array.isArray(data))return data
+  }catch{}
+  return []
+}
+if(temporary){
+  guestStorage.textContent='Temporary guest session'
+  guestExplanation.textContent='Browser storage is unavailable. Download important files before refreshing or closing this tab.'
+  projectLocation.textContent='Temporary snapshots disappear when you refresh or close this tab.'
+  saveLocation.textContent=projectLocation.textContent
+  temporaryNotice.hidden=false
+}
 const icons={dashboardBtn:'M3 20V9h4v11zM10 20V4h4v16zM17 20v-7h4v7z',fold:'M3 4h18v16H3zM9 4v16M16 9l-3 3 3 3',quick:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',save:'M4 3h13l4 4v14H3V3zM8 3v6h8V3M8 21v-7h8v7',projects:'M2 5h8l2 3h10v12H2z',settings:'M4 7h5m4 0h7M4 17h9m4 0h3M9 5h4v4H9zM13 15h4v4h-4z',workspace:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',historyBtn:'M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2',theme:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',upload:'M12 16V3m-5 5 5-5 5 5M3 15v5h18v-5',run:'M6 3v18l15-9Z',source:'M7 6l-6 6 6 6m10-12 6 6-6 6M14 3l-4 18',copy:'M8 8h13v13H8zM4 16H3V3h13v1',download:'M12 3v13m-5-5 5 5 5-5M3 17v4h18v-4',clearBtn:'M3 6h18M9 6V3h6v3M5 6l2 15h10l2-15M10 10v7m4-7v7',results:'M2 12h5l4-9 4 18 3-9h4',Error:'M12 3a9 9 0 1 0 .01 0M12 8v5m0 3v.1',Warning:'M12 3 1 21h22ZM12 10v4m0 3v.1',Info:'M12 3a9 9 0 1 0 .01 0M12 11v5m0-9v.1',fix:'M5 19 17 7l2 2L7 21zM6 3v6M3 6h6M19 15v6m-3-3h6'}
 const svg=k=>'<svg viewBox="0 0 24 24"><path d="'+icons[k]+'"/></svg>'
 for(let k in icons)document.getElementById(k)?.insertAdjacentHTML('afterbegin',svg(k))
@@ -151,7 +187,7 @@ async function analyze(manual=false){
  display('complete')
  if(manual && src!==example && !pythonSamples.includes(src)){
    activity=[{time:Date.now(),language:l,count:issues.length},...activity].slice(0,500)
-   try{localStorage.cgActivity=JSON.stringify(activity)}catch{toast('Activity could not be saved')}
+   try{saveSetting('cgActivity',JSON.stringify(activity))}catch{toast('Activity could not be saved')}
    if(!overviewPage.hidden)window.renderOverview({runs:activity,projects:snapshots.length})
  }
  if(saved[0]?.src!==code.value||saved[0]?.l!==lang.value)saved.unshift({src:code.value,l:lang.value,time:new Date().toLocaleTimeString()});saved.length=Math.min(saved.length,20)
@@ -189,9 +225,9 @@ function calculateTotal(items, isMember) {
 }`
 analyze()
 const example=code.value
-let snapshots=JSON.parse(localStorage.cgSnapshots||'[]')
+let snapshots=readList('cgSnapshots')
 const pythonSamples=['0','b'].map(d=>'def calculate(a, b):\n    return a / '+d+'\n\nprint(calculate(10, 2))')
-let activity=JSON.parse(localStorage.cgActivity||'[]')
+let activity=readList('cgActivity')
 const views={dashboard:overviewPage,workspace:studio,projects:library,history:timeline,settings:prefs,home:landing}
 function route(){
  const key=Object.hasOwn(views,location.hash.slice(1))?location.hash.slice(1):'home'
@@ -211,6 +247,7 @@ function openFile(x){
 }
 function renderFiles(container,files,persistent){
  container.replaceChildren()
+ if(!files.length && !persistent){container.innerHTML='<p>Run a check to start your session history.</p>';return}
  if(!files.length)container.innerHTML='<article><h3>No saved projects yet</h3><p>Open the workspace and choose Save to keep a copy of your code here.</p><button onclick="location.hash=\x27workspace\x27">Go to workspace →</button></article>'
  files.forEach((x,i)=>{
  let a=document.createElement('article')
@@ -219,20 +256,20 @@ function renderFiles(container,files,persistent){
  a.querySelector('h3').textContent=x.name||x.src.trim().slice(0,50)
  a.querySelector('p').textContent=x.time+' · '+x.src.split('\n').length+' lines'
  a.querySelector('button').onclick=()=>openFile(x)
- if(persistent){let del=document.createElement('button');del.textContent='Delete';del.style.color='var(--red)';del.onclick=()=>{if(confirm('Delete this saved snapshot?')){snapshots.splice(i,1);localStorage.cgSnapshots=JSON.stringify(snapshots);route()}};a.lastChild.append(del)}
+ if(persistent){let del=document.createElement('button');del.textContent='Delete';del.style.color='var(--red)';del.onclick=()=>{if(confirm('Delete this saved snapshot?')){const next=snapshots.filter((_,idx)=>idx!==i);try{saveSetting('cgSnapshots',JSON.stringify(next));snapshots=next;route()}catch{toast('Could not delete this snapshot')}}};a.lastChild.append(del)}
  container.append(a)
  })
 }
 newFile.onclick=()=>openFile({src:'',l:lang.value})
 save.onclick=()=>{if(!code.value.trim())return toast('Enter some code first');projectName.value='';saveDialog.showModal()}
-saveForm.onsubmit=e=>{e.preventDefault();if(!projectName.value.trim())return;let next=[{src:code.value,name:projectName.value.trim(),l:lang.value,time:new Date().toLocaleString()},...snapshots];try{localStorage.cgSnapshots=JSON.stringify(next);snapshots=next;saveDialog.close();location.hash='projects'}catch{saveDialog.close();toast('Browser storage full. Download a copy instead.')}}
-theme.onclick=mode.onclick=()=>{localStorage.cgLight=document.body.classList.toggle('light')}
-document.body.classList.toggle('light',localStorage.cgLight==='true')
-size.onchange=()=>{localStorage.cgSize=size.value;document.body.style.setProperty('--size',size.value+'px')}
-if(localStorage.cgSize){size.value=localStorage.cgSize;size.onchange()}
+saveForm.onsubmit=e=>{e.preventDefault();if(!projectName.value.trim())return;let next=[{src:code.value,name:projectName.value.trim(),l:lang.value,time:new Date().toLocaleString()},...snapshots];try{saveSetting('cgSnapshots',JSON.stringify(next));snapshots=next;saveDialog.close();location.hash='projects'}catch{saveDialog.close();toast('Browser storage full. Download a copy instead.')}}
+theme.onclick=mode.onclick=()=>{preference('cgLight',document.body.classList.toggle('light'))}
+document.body.classList.toggle('light',readSetting('cgLight')==='true')
+size.onchange=()=>{preference('cgSize',size.value);document.body.style.setProperty('--size',size.value+'px')}
+if(readSetting('cgSize')){size.value=readSetting('cgSize');size.onchange()}
 function recentProjects(){
  recentList.replaceChildren()
- if(!snapshots.length)recentList.innerHTML='<p>Save a snapshot in the workspace to reopen it here on this device.</p>'
+ if(!snapshots.length)recentList.innerHTML='<p>Save a snapshot in the workspace to reopen it here.</p>'
  for(const file of snapshots.slice(0,3)){
    const button=document.createElement('button')
    button.textContent=file.name+' · '+file.l+' ↗'
@@ -272,28 +309,28 @@ function compactSidebar(value){
  fold.title=value?'Expand sidebar':'Collapse sidebar'
  fold.setAttribute('aria-expanded',String(!value))
 }
-compactSidebar(localStorage.cgCompact==='true')
-fold.onclick=()=>{const v=!document.body.classList.contains('compact');compactSidebar(v);localStorage.cgCompact=String(v)}
+compactSidebar(readSetting('cgCompact')==='true')
+fold.onclick=()=>{const v=!document.body.classList.contains('compact');compactSidebar(v);preference('cgCompact',v)}
 let width=57
 function resizeEditor(n){
  width=Math.max(46,Math.min(68,Math.round(n)))
  splitter.parentElement.style.setProperty('--editor-width',width+'%')
  splitter.setAttribute('aria-valuenow',String(width))
 }
-resizeEditor(Number(localStorage.cgWidth)||57)
+resizeEditor(Number(readSetting('cgWidth'))||57)
 splitter.onpointerdown=e=>{if(e.button===0)splitter.setPointerCapture(e.pointerId)}
 splitter.onpointermove=e=>{
  if(!splitter.hasPointerCapture(e.pointerId))return
  const box=splitter.parentElement.getBoundingClientRect()
  resizeEditor(100*(e.clientX-box.left-11)/box.width)
 }
-splitter.onlostpointercapture=()=>localStorage.cgWidth=width
-splitter.ondblclick=()=>{resizeEditor(57);localStorage.cgWidth=width}
+splitter.onlostpointercapture=()=>preference('cgWidth',width)
+splitter.ondblclick=()=>{resizeEditor(57);preference('cgWidth',width)}
 splitter.onkeydown=e=>{
  const next={ArrowLeft:width-2,ArrowRight:width+2,Home:46,End:68,Enter:57}
  if(!Object.hasOwn(next,e.key))return
  e.preventDefault()
  resizeEditor(next[e.key])
- localStorage.cgWidth=width
+ preference('cgWidth',width)
 }
 route()

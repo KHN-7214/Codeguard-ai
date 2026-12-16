@@ -34,3 +34,7 @@ CodeMirror provides completion (Ctrl + Space), folding, indentation and find/rep
 JavaScript and TypeScript use Babel syntax parsing and local rules, without running the program or checking types. Console output is never targeted for removal. Use Compare beside Fix all to inspect proposed edits. Scope and equality changes can affect behavior. Check tests after applying them. The comparison highlights different line positions, so inserting lines may highlight unchanged code below.
 
 Format loads a local Prettier bundle for JavaScript, TypeScript or JSON. Review the preview before applying. Undo restores the previous document. Python uses the local parser and includes checks for unreachable statements, silent exception handlers and zero range steps. Other languages have basic checks only. Run npm test and python test_api.py for regression checks.
+
+## Guest access
+
+Open Workspace directly without signing in. All editor, analyzer, formatting, fix, download and local project features must remain available to guests. When local storage is unavailable, projects and preferences last only for this page session. Download code before leaving. Account registration and cross-device sync are not enabled. Future account services must be opt-in and must not automatically upload guest projects.
