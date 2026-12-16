@@ -44,6 +44,25 @@ async def analyze(request: Request):
     def warn(node,title,msg):
         issues.append(dict(n=node.lineno-1,type="Warning",title=title,msg=msg))
     for node in ast.walk(tree):
+        # Only compare adjacent statements in the same suite.
+        for field in ("body", "orelse", "finalbody"):
+            suite = getattr(node,field,None)
+            if not isinstance(suite,list):
+                continue
+            for index,stmt in enumerate(suite[:-1]):
+                if isinstance(stmt,(ast.Return,ast.Raise,ast.Continue,ast.Break)):
+                    warn(suite[index+1],"Unreachable statement","The previous statement exits this block before this line can run.")
+                    issues[-1]["hint"]="Move required work before the exit or make the exit conditional."
+                    break
+        if isinstance(node,ast.ExceptHandler) and len(node.body)==1 and isinstance(node.body[0],ast.Pass):
+            warn(node.body[0],"Silent exception","This handler discards the exception, which can hide a failed operation.")
+            issues[-1]["hint"]="Handle the expected failure, re-raise it or document why ignoring it is intentional."
+        if isinstance(node,ast.Call) and isinstance(node.func,ast.Name) and node.func.id=="range" and len(node.args)==3:
+            step=node.args[2]
+            if isinstance(step,ast.Constant) and type(step.value) is int and step.value==0:
+                warn(step,"Zero range step","Python's built-in range cannot advance with a step of zero.")
+                issues[-1]["hint"]="Use a positive step to count up or a negative step to count down."
+
         if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef,ast.Lambda)):
             for default in node.args.defaults+node.args.kw_defaults:
                 if isinstance(default,(ast.List,ast.Set,ast.Dict)):
@@ -71,6 +90,6 @@ async def analyze(request: Request):
             raw = lines[node.right.lineno-1].encode()
             issue["divisor"] = [raw[:node.right.col_offset].decode(), raw[node.right.end_col_offset:].decode()]
         if len(issues)>=100: break
-    return issues
+    return sorted(issues,key=lambda item:item["n"])[:100]
 
 app.mount("/",StaticFiles(directory="frontend",html=True))

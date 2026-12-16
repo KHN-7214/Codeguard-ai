@@ -17,7 +17,7 @@ if __name__ == '__main__':
     assert client.get('/app.js').status_code == 200
     assert query('def add_item(item, items=[]):\n    items.append(item)\n    return items').json()[0]['title']=='Shared mutable default'
     assert query('def add_item(item, items=None):\n    if items is None:\n        items = []\n    items.append(item)\n    return items').json()==[]
-    print('CodeGuard checks passed')
+
 
 def test_repairs():
     for op in ['/', '//', '%']:
@@ -32,3 +32,13 @@ def test_repairs():
 
 if __name__=='__main__':
     test_repairs()
+
+def test_logic():
+    assert query('def f():\n    return 1\n    print(2)').json()[0]['title']=='Unreachable statement'
+    assert query('def f(x):\n    if x:\n        return 1\n    print(2)').json()==[]
+    assert query('try:\n    f()\nexcept ValueError:\n    pass').json()[0]['title']=='Silent exception'
+    assert query('range(0, 4, 0)').json()[0]['title']=='Zero range step'
+
+if __name__=='__main__':
+    test_logic()
+    print('CodeGuard checks passed')

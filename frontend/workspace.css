@@ -83,3 +83,11 @@ body select option:checked {color:HighlightText;background-color:Highlight}
 .recap .before{text-decoration:line-through;color:var(--mut)}
 #review .filters{margin-bottom:0}
 #review #list{padding-top:12px}
+#diffDialog{width:min(1100px,95%);padding:0}
+.diffGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px;overflow:auto;max-height:55vh}
+.diffGrid h3{margin:0 0 10px}
+.diffGrid code{display:block;background:var(--bg);font:13px/1.8 monospace}
+.diffGrid code span{display:block;white-space:pre-wrap;overflow-wrap:anywhere;padding:0 8px}
+#oldDoc .changed{background:color-mix(in srgb,var(--red) 14%,transparent)}
+#newDoc .changed{background:color-mix(in srgb,var(--mint) 14%,transparent)}
+@media(max-width:650px){.diffGrid{grid-template-columns:1fr}}

@@ -1,4 +1,7 @@
 import './editor'
+// @ts-expect-error Local JS module has standalone Node regression tests.
+import {scanScript} from './analyze.mjs'
+Object.assign(window,{scanScript})
 import {createRoot} from 'react-dom/client'
 import {useState} from 'react'
 
@@ -19,6 +22,7 @@ type Review = {
   engine: string
   message?: string
   jump: (line: number) => void
+  preview: (items: Issue[]) => void
   fix: (items: Issue[]) => void
   previous: Issue[]
 }
@@ -29,7 +33,7 @@ const teaching:Record<string,[string,string]>={
   'Assignment in condition':['A single = changes the variable. The condition then tests the assigned value.','Compare values in the condition and keep assignments on their own line.'],
   'Loose equality comparison':['JavaScript can convert different types before comparing them. For example, 0 == false is true.','Use === or !== for a type-sensitive comparison. Convert values explicitly if needed.'],
   'Function-scoped variable':['A var declaration can be accessed outside the block where it appears.','Prefer const for fixed bindings and let for values that change. Check scope before switching.'],
-  'Debug logging':['A debug log writes to the console on every call.','Keep intentional logging. Remove temporary output only after checking for side effects.'],
+
   'Missing expression':['An assignment needs a value on its right side.','Initialize the variable with a meaningful value before the semicolon.'],
   'Zero divisor':['Division, floor division and remainder need a nonzero divisor. Python raises ZeroDivisionError here.','Check the divisor before the operation and decide what your program should do for zero.'],
   'Division by zero':['A zero divisor can produce a nonfinite value or fail at runtime, depending on the language.','Validate the denominator first and test zero explicitly.'],
@@ -74,12 +78,12 @@ function Repair({item,fix,value,setValue}:{item:Issue,fix:Review['fix'],value:st
       <code>{replacement||'Remove this line'}</code>
       <button onClick={()=>fix([{...item,replacement}])}>Apply fix</button>
     </>}
-    {item.hint && <p>{item.hint}</p>}
+    {item.hint && teaching[item.title] && <p>{item.hint}</p>}
     {item.example && <details open={!valid}><summary>{item.divisor?'Alternative: guard against zero':'Example fix'}</summary><code>{item.example}</code></details>}
   </div>
 }
 
-function Results({items,state,engine,message,jump,fix,previous}: Review) {
+function Results({items,state,engine,message,jump,fix,preview,previous}: Review) {
   const [inputs,setInputs]=useState<Map<Issue,string>>(new Map())
   const ready=items.flatMap(item=>{
     const {replacement}=suggestion(item,inputs.get(item)||'')
@@ -101,8 +105,9 @@ function Results({items,state,engine,message,jump,fix,previous}: Review) {
       </button>)}
     </div>}
     {state==='complete' && ready.length>0 && <div className="batch">
-      <span>All filters · Review changes before applying. Info stays optional.</span>
+      <span>Check scope and types before applying.</span>
       <button className="primary" onClick={()=>fix(ready)}>Fix all ({ready.length})</button>
+      <button onClick={()=>preview(ready)}>Compare</button>
     </div>}
     <div id="list">
       {previous.length>0 && <details className="recap"><summary>Review changes ({previous.length})</summary>

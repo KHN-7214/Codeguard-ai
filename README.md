@@ -28,3 +28,9 @@ The React and TypeScript results panel works alongside the original JavaScript e
 ## Editor and batch review
 
 CodeMirror provides completion (Ctrl + Space), folding, indentation and find/replace (Ctrl + F). Press Escape then Tab to move keyboard focus out of the editor. Ctrl + Enter runs the selected analyzer. The React review panel explains each diagnosis. Fix all applies available error and warning suggestions across filters, skipping conflicting edits and missing inputs. Review previews first. Suggestions can change behavior, especially JavaScript equality and scope. Info changes remain optional. Use Review changes to read explanations after applying a batch. The editor Undo button reverses the batch in one step and reruns analysis. Python parsing may report only the first syntax error until it is corrected.
+
+## Phase 2.4 — Review and formatting
+
+JavaScript and TypeScript use Babel syntax parsing and local rules, without running the program or checking types. Console output is never targeted for removal. Use Compare beside Fix all to inspect proposed edits. Scope and equality changes can affect behavior. Check tests after applying them. The comparison highlights different line positions, so inserting lines may highlight unchanged code below.
+
+Format loads a local Prettier bundle for JavaScript, TypeScript or JSON. Review the preview before applying. Undo restores the previous document. Python uses the local parser and includes checks for unreachable statements, silent exception handlers and zero range steps. Other languages have basic checks only. Run npm test and python test_api.py for regression checks.

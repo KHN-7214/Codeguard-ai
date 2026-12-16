@@ -7,33 +7,23 @@ let issues=[],saved=[],timer
 const toast=s=>{notice.textContent=s;notice.hidden=false;clearTimeout(timer);timer=setTimeout(()=>notice.hidden=true,2300)}
 const escapeHTML=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;')
 function scan(src,L){
- let out=[],stack=[],py=L==='Python',js=/Script/.test(L),block=false
+ if(L==='JavaScript'||L==='TypeScript')return window.scanScript(src,L)
+ if(L==='JSON'){
+   try{JSON.parse(src);return []}catch(e){return [{n:Number(e.message.match(/line (\d+)/)?.[1]||1)-1,type:'Error',title:'Invalid JSON',msg:e.message,hint:'Check commas and double quotes.'}]}
+ }
+ let out=[],stack=[],block=false
  src.split('\n').forEach((line,n)=>{
  const add=(type,title,msg,replacement)=>out.push({type,title,msg,n,replacement})
- let s=line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`[^`]*`/g,m=>' '.repeat(m.length)).split(py?'#':'//')[0]
- if(!py)s=s.replace(/\/\*|\*\/|[^*/]+|[*/]/g,m=>{if(m==='/*')block=true;let r=block?' '.repeat(m.length):m;if(m==='*/')block=false;return r})
+ let s=line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`[^`]*`/g,m=>' '.repeat(m.length)).split('//')[0]
+ s=s.replace(/\/\*|\*\/|[^*/]+|[*/]/g,m=>{if(m==='/*')block=true;let r=block?' '.repeat(m.length):m;if(m==='*/')block=false;return r})
  const change=(re,to)=>line.slice(0,s.search(re))+line.slice(s.search(re)).replace(re,to)
  for(let c of s)if('([{'.includes(c))stack.push([c,n]);else if(')]}'.includes(c)&&stack.pop()?.[0]!=='([{'[')]}'.indexOf(c)])add('Error','Unexpected closing bracket','Check the matching opening bracket.')
  if(/\/\s*0(?![.\w])/.test(s))add('Error','Division by zero','Check the divisor before dividing. Use a nonzero value or handle zero separately.')
- if(js&&/\b(?:let|var|const)\s+\w+\s*=\s*;/.test(s))add('Error','Missing expression','Provide a value after the assignment operator.')
- if(!py&&L!=='Go'&&/\b(?:if|while)\s*\(\s*\w+\s*=(?!=|>)/.test(s))add('Error','Assignment in condition','This assigns a value. If you intended a comparison, use '+(js?'===':'==')+' instead.',change(/(\b(?:if|while)\s*\(\s*\w+\s*)=(?!=|>)/,js?'$1===':'$1=='))
- if(js){
-   for(const m of s.matchAll(/(?<![=!<>])(?:==|!=)(?!=)/g)){
-     const at=m.index+2
-     add('Warning','Loose equality comparison','Strict equality avoids type conversion.',line.slice(0,at)+'='+line.slice(at))
-   }
-   for(const m of s.matchAll(/\bvar\b(?=\s+[a-zA-Z_$])/g)){
-     add('Warning','Function-scoped variable','Use block scope.',line.slice(0,m.index)+'let'+line.slice(m.index+3))
-   }
- }
- if(js&&/^\s*console\.log\(.*\);?\s*$/.test(s))add('Info','Debug logging','Remove this log before release if it is only used for debugging.','')
- if(py&&/^\s*(if|def|for|while|elif|else|class|try|except)\b.*[^:\s\\,]\s*$/.test(s)&&!s.includes(':'))add('Error','Missing colon','Python block headers end with a colon.',line.trimEnd()+':')
- if(py&&/\b(is|==)\s*None/.test(s)&&/==\s*None/.test(s))add('Warning','None comparison','Use identity comparison for None.',change(/==\s*None/,'is None'))
+ if(L!=='Go'&&/\b(?:if|while)\s*\(\s*\w+\s*=(?!=|>)/.test(s))add('Error','Assignment in condition','This assigns a value. If you intended a comparison, use '+'=='+' instead.',change(/(\b(?:if|while)\s*\(\s*\w+\s*)=(?!=|>)/,'$1=='))
  if(/\b(if|while)\s*\([^)]*\)\s*;\s*$/.test(s))add('Warning','Empty control body','Check whether the trailing semicolon is intentional.')
  if(/\breturn\s+return\b/.test(s))add('Error','Repeated return','Remove the duplicate keyword.',change(/return\s+return/,'return'))
  })
  for(let [c,n] of stack)out.push({n,type:'Error',title:'Unclosed '+c,msg:'Add the matching closing bracket.'})
- if(L==='JSON')try{JSON.parse(src)}catch(e){out.push({n:Number(e.message.match(/line (\d+)/)?.[1]||1)-1,type:'Error',title:'Invalid JSON',msg:e.message})}
  return out
 }
 const code=window.mountEditor(editorHost,dirty,()=>analyze(true))
@@ -46,7 +36,52 @@ function editHistory(back){
 undoEdit.onclick=()=>editHistory(true)
 redoEdit.onclick=()=>editHistory(false)
 findText.onclick=()=>code.search()
-function applyBatch(selected,source,version){
+closeDiff.onclick=()=>diffDialog.close()
+function compareDocs(before,after,apply){
+ const left=before.split('\n'),right=after.split('\n')
+ function fill(target,rows,other){
+   target.replaceChildren()
+   rows.forEach((text,n)=>{
+     const row=document.createElement('span')
+     row.textContent=(n+1)+'  '+text
+     if(text!==other[n])row.className='changed'
+     target.append(row)
+   })
+ }
+ fill(oldDoc,left,right)
+ fill(newDoc,right,left)
+ confirmDiff.onclick=()=>{diffDialog.close();apply()}
+ diffDialog.showModal()
+ diffDialog.scrollTop=0
+}
+let formatter
+formatBtn.onclick=async()=>{
+ const source=code.value,version=sequence,language=lang.value
+ if(!source.trim())return toast('Enter some code first')
+ formatBtn.disabled=true
+ try{
+   formatter??=new Promise((resolve,reject)=>{
+     const script=document.createElement('script')
+     script.src='format.js'
+     script.onload=resolve
+     script.onerror=()=>{formatter=null;reject(Error('load'))}
+     document.head.append(script)
+   })
+   await formatter
+   const next=await window.formatSource(source,language)
+   if(version!==sequence||source!==code.value)return
+   if(next===source)return toast('Already formatted')
+   compareDocs(source,next,()=>{
+     if(version!==sequence||source!==code.value)return toast('Code changed. Format again.')
+     previous=[]
+     code.replace(next)
+     analyze()
+     toast('Formatted · Undo to restore')
+   })
+ }catch(e){toast(e.message==='load'?'Formatter unavailable. Retry.':'Check syntax before formatting.')}
+ finally{formatBtn.disabled=false}
+}
+function applyBatch(selected,source,version,compare=false){
  if(version!==sequence||source!==code.value)return toast('Code changed. Analyze again.')
  const rows=source.split('\n'),groups=new Map()
  for(const item of selected){
@@ -71,6 +106,11 @@ function applyBatch(selected,source,version){
    }
  }
  if(!applied.length)return
+ const candidate=rows.join('\n')
+ if(/Script$/.test(lang.value)&&window.scanScript(candidate,lang.value).some(x=>x.title.endsWith(' syntax'))){
+   return toast('The edit would introduce invalid syntax. Review the fixes individually.')
+ }
+ if(compare)return compareDocs(source,candidate,()=>applyBatch(selected,source,version))
  previous=applied
  code.replace(rows.join('\n'))
  analyze()
@@ -82,11 +122,12 @@ const endpoint=document.querySelector('meta[name=python-api]').content
 engine.textContent='Analyze code uses the local FastAPI server for Python. Other languages use browser rules. No submitted code is executed.'
 function display(state,message){
  const python=lang.value==='Python'
+ formatBtn.hidden=!['JavaScript','TypeScript','JSON'].includes(lang.value)
  run.disabled=state==='checking'
  run.lastChild.textContent=run.disabled?'Checking…':python?'Analyze Python':'Analyze code'
  code.draw(lang.value,issues)
  const source=code.value,version=sequence,rows=source.split('\n')
- window.renderReview({items:issues.map(x=>({...x,before:rows[x.n]})),state,engine:python?'Python API':'Browser',message,jump,previous,fix:items=>applyBatch(items,source,version)})
+ window.renderReview({items:issues.map(x=>({...x,before:rows[x.n]})),state,engine:python?'Python API':'Browser',message,jump,previous,preview:items=>applyBatch(items,source,version,true),fix:items=>applyBatch(items,source,version)})
 }
 async function analyze(manual=false){
  const id=++sequence,src=code.value,l=lang.value
