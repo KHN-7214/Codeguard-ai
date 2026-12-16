@@ -1,39 +1,26 @@
 # Codeguard-ai
 A multilingual intelligent code review, debugging, optimization and problem-solving platform.
 
-## Run locally on Windows
+## Phase 2 • Local workspace
 
-Open the repository folder in VS Code. In Terminal > New Terminal run:
+Use Node.js 22 LTS or newer with npm, and Python 3.12. In the repository folder on Windows run:
 
     .\start.cmd
 
-The script creates a Python virtual environment, installs dependencies, tests the service and starts it on http://127.0.0.1:8000. Use Python 3.12. Press Ctrl+C to stop.
+This installs locked JS dependencies, builds the React results panel, prepares Python, runs backend tests and starts http://127.0.0.1:8000. Stop with Ctrl+C. Restart after changing TypeScript. On macOS/Linux use:
 
-## Manual setup on macOS or Linux
-
+    npm ci
+    npm run build
     python3 -m venv .venv
     .venv/bin/python -m pip install -r requirements.txt
     .venv/bin/python test_api.py
-    .venv/bin/python -m uvicorn api:app --host 127.0.0.1 --port 8000
+    .venv/bin/python -m uvicorn api:app --port 8000
 
-## First review
+Choose Python and try this example with Analyze Python:
 
-Choose Python in Workspace. Replace the example with this function and click Run Python checks.
+    def calculate(a, b):
+        return a / 0
 
-    def add_item(item, items=[]):
-        items.append(item)
-        return items
+Expect Python API · complete and a Zero divisor warning on line 2. Change 0 to b and repeat. This removes the literal zero warning. Callers can still pass zero.
 
-Expect a shared mutable default warning on line 1. Python creates the default list once. Make a new list for each call that omits items.
-
-    def add_item(item, items=None):
-        if items is None:
-            items = []
-        items.append(item)
-        return items
-
-Run Python checks again. This warning should disappear.
-
-## Scope
-
-This starter uses plain JavaScript and FastAPI. Analyze code runs browser heuristics. Run Python checks parses up to 100 KB with Python's AST and compiler without running the submitted program. Results can miss bugs. Projects are single-file browser snapshots. History lasts for this page session. Avoid storing sensitive code on shared machines. Use localhost only. Public deployment, authentication, hosted storage, model integration and isolated execution are future work.
+The React and TypeScript results panel works alongside the original JavaScript editor. Python uses the local FastAPI parser with a 100 KB limit. Other languages use browser rules. Neither executes submissions. Checks can miss bugs. History is session-only and saved snapshots are local to this browser origin. Keep this development server on localhost.

@@ -3,7 +3,7 @@ const svg=k=>'<svg viewBox="0 0 24 24"><path d="'+icons[k]+'"/></svg>'
 for(let k in icons)document.getElementById(k)?.insertAdjacentHTML('afterbegin',svg(k))
 const languages={JavaScript:'js',Python:'py',TypeScript:'ts',Java:'java',C:'c','C++':'cpp','C#':'cs',Go:'go',PHP:'php',JSON:'json'}
 for(let k in languages)lang.add(new Option(k,k))
-let issues=[],filter='All',saved=[],timer
+let issues=[],saved=[],timer
 const toast=s=>{notice.textContent=s;notice.hidden=false;clearTimeout(timer);timer=setTimeout(()=>notice.hidden=true,2300)}
 const escapeHTML=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;')
 function scan(src,L){
@@ -38,22 +38,50 @@ function draw(){
  pos();sync()
 }
 function jump(n){let a=code.value.split('\n'),start=a.slice(0,n).join('\n').length+(n?1:0);code.focus();code.setSelectionRange(start,start+(a[n]?.length||0));code.scrollTop=Math.max(0,n*27-90)}
-function show(){
- tabs.innerHTML=list.innerHTML=''
- for(let t of ['All','Error','Warning','Info']){
- let b=document.createElement('button');b.className=t+(filter===t?' chosen':'');b.innerHTML=(t==='All'?'':'<span class=dot></span>')+t+(['Error','Warning'].includes(t)?'s':'')+' '+issues.filter(x=>t==='All'||x.type===t).length;b.onclick=()=>{filter=t;show()};tabs.append(b)}
- for(let x of issues.filter(x=>filter==='All'||x.type===filter).slice(0,100)){
- let a=document.createElement('article');a.className=x.type;a.innerHTML='<div class=row>'+svg(x.type)+x.type+'<button class=end>Line '+(x.n+1)+' ↗</button></div><h3>'+escapeHTML(x.title)+'</h3><p>'+escapeHTML(x.msg)+'</p>';a.querySelector('button').onclick=()=>jump(x.n)
- if(x.replacement!==undefined){let b=document.createElement('button');b.innerHTML=svg('fix')+' Apply fix';b.title=x.replacement||'Remove log';b.onclick=()=>{let rows=code.value.split('\n');rows[x.n]=x.replacement;code.value=rows.join('\n');analyze();jump(x.n);toast('Fix applied · Previous code in History')};a.append(b)}
- list.append(a)}
- if(!list.children.length)list.innerHTML='<p>'+(issues.length?'No findings in this category.':'No issues found by the available checks. Run your tests to verify behavior.')+'</p>'
+let sequence=0
+const endpoint=document.querySelector('meta[name=python-api]').content
+engine.textContent='Analyze code uses the local FastAPI server for Python. Other languages use browser rules. No submitted code is executed.'
+function display(state,message){
+ const python=lang.value==='Python'
+ run.disabled=state==='checking'
+ run.lastChild.textContent=run.disabled?'Checking…':python?'Analyze Python':'Analyze code'
+ draw()
+ window.renderReview({items:issues,state,engine:python?'Python API':'Browser',message,jump,fix(item){
+   const rows=code.value.split('\n')
+   rows[item.n]=item.replacement
+   code.value=rows.join('\n')
+   analyze()
+   jump(item.n)
+   toast('Fix applied · Previous code in History')
+ }})
 }
-function analyze(){
- if(!code.value.trim()){dirty();return}
- issues=scan(code.value,lang.value);filter='All';statusText.textContent='✓ Complete';draw();show()
+async function analyze(){
+ const id=++sequence,src=code.value,l=lang.value
+ if(!src.trim()){dirty();return}
+ issues=[]
+ if(l==='Python'){
+   display('checking','Waiting for the local Python server.')
+   try{
+     const r=await fetch(endpoint,{method:'POST',body:src,signal:AbortSignal.timeout(15000)})
+     if(!r.ok)throw Error(r.status===413?'Use a Python file up to 100 KB.':'The Python server could not parse this input.')
+     const data=await r.json()
+     if(id!==sequence)return
+     if(!Array.isArray(data))throw Error()
+     issues=data
+   }catch(error){
+     if(id!==sequence)return
+     display('failed',error.message?.startsWith('Use a')?error.message:'Check that start.cmd is running and retry with a file under 100 KB.')
+     return
+   }
+ }else issues=scan(src,l)
+ display('complete')
  if(saved[0]?.src!==code.value||saved[0]?.l!==lang.value)saved.unshift({src:code.value,l:lang.value,time:new Date().toLocaleTimeString()});saved.length=Math.min(saved.length,20)
 }
-function dirty(){issues=[];draw();tabs.innerHTML='';statusText.textContent='';list.innerHTML='<p>Choose a language and analyze your code for common mistakes.</p>'}
+function dirty(){
+ sequence++
+ issues=[]
+ display('ready','Press Ctrl + Enter or use the analyze button.')
+}
 code.oninput=dirty;code.onscroll=sync;code.onkeyup=code.onclick=pos;lang.onchange=dirty;run.onclick=analyze
 code.onkeydown=e=>{if(e.key==='Tab'){e.preventDefault();code.setRangeText('    ',code.selectionStart,code.selectionEnd,'end');dirty()}if(e.ctrlKey&&e.key==='Enter')analyze()}
 workspace.onclick=()=>code.focus();theme.onclick=()=>document.body.classList.toggle('light')
@@ -118,19 +146,4 @@ theme.onclick=mode.onclick=()=>{localStorage.cgLight=document.body.classList.tog
 document.body.classList.toggle('light',localStorage.cgLight==='true')
 size.onchange=()=>{localStorage.cgSize=size.value;document.body.style.setProperty('--size',size.value+'px')}
 if(localStorage.cgSize){size.value=localStorage.cgSize;size.onchange()}
-const endpoint=document.querySelector('meta[name=python-api]').content
-if(endpoint){
- engine.textContent='Local rules run by default. Optional Python checks send the editor contents to '+endpoint
- const toggle=()=>deep.hidden=lang.value!=='Python'
- new MutationObserver(toggle).observe(paint,{childList:true});toggle()
- deep.onclick=async()=>{
- let src=code.value;if(!src.trim())return
- deep.disabled=true;statusText.textContent='Checking Python…'
- try{let r=await fetch(endpoint,{method:'POST',body:src,signal:AbortSignal.timeout(60000)})
- if(!r.ok)throw Error()
- let data=await r.json()
- if(code.value===src&&lang.value==='Python'){analyze();issues=data;draw();show();statusText.textContent='Python checks complete'}
- }catch{statusText.textContent='Python check failed';toast('Check connection and 100 KB limit')}finally{deep.disabled=false}
- }
-}
 code.setSelectionRange(0,0);pos();route()
