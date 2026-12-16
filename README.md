@@ -49,7 +49,7 @@ Open Workspace, select JavaScript, click Console and provide one line per prompt
 
 The VM exposes no browser DOM, network, Node, timers or module imports. Use synchronous scripts. No automatic package installation. Limits are 100 KB source, 131,072 input characters, 262,144 output characters, a 16 MiB VM allocation limit and a 2 second interrupt deadline. A 5 second worker deadline includes startup. VM limits do not cover all browser memory. This is a local development tool, not a guarantee of isolation against hostile scripts. Only run code you trust.
 
-After npm run build, use npm run test:runner to test the bundled runner. Python also supports execution. Other languages support analysis only.
+After npm run build, use npm run test:runner to test the bundled runner. Python, C and C++ also support subset execution. Other languages support analysis only.
 
 
 ## Python and data console
@@ -63,3 +63,11 @@ Select Python and click Run Python. The local runner uses Skulpt (a subset of Py
 Open Table or Chart and choose Output. Select Day for X and Sales for Y. Bar, line, scatter and pie charts are available. Choose Expand for more space. Input data can also be visualized directly. Load data reads UTF-8 TXT, CSV, TSV or JSON up to 256 KiB and 131,072 UTF-16 code units. JavaScript readAll() reads the entire input. Python input() reads a single line.
 
 Print one consistent CSV, TSV or JSON dataset without extra messages. A nonnumeric first row followed by numeric data is inferred as a header. Table and chart previews show the first 250 rows and support up to 50 columns. Copy and Download use the captured text output, including runtime errors. Elapsed time includes worker startup. Very large results are truncated with a notice.
+
+## C and C++ classroom programs
+
+Choose C or C++, then Load example and confirm replacing the editor and input. Run C or Run C++ with the supplied input 10 20. The sum is 30 and product is 200. Change Input and run again to try other integers. Use whitespace between numeric inputs and supply all requested values before running. Stop cancels a run. No sign-in or compiler installation is required.
+
+Both modes use JSCPP inside QuickJS WebAssembly in a disposable worker. C mode supports C-style programs within the interpreter's C++ subset, not a separate standards-compliant C compiler. Programs need a no-argument int main. The runner adapts main(void), std::cin, std::cout, std::endl and implicit return zero in a temporary copy. The editor and downloaded file are unchanged. Supported examples include basic arithmetic, loops, arrays and some stdio.h and iostream operations.
+
+Expect differences from GCC, especially with strings, complex pointers, numeric conversions, incomplete input, large programs, templates and unavailable headers such as vector. Check results with a native compiler for coursework. No system file access or linked external libraries. The worker uses a 32 MiB guest heap, a two-second execution deadline and a five-second total worker timeout. Use trusted snippets only. Analyze remains a separate basic static check.

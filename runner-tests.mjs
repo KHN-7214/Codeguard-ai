@@ -45,3 +45,16 @@ if(isMainThread){
   assert.equal((await run('console.log("x".repeat(150000))')).output.length,150001)
   console.log('Python, data and larger limits passed')
 }
+if(isMainThread){
+  const c='#include <stdio.h>\nint main(void){int x,y;scanf("%d %d",&x,&y);printf("Sum = %d\\n",x+y);return 0;}'
+  const cpp='#include <iostream>\nint main(){int a,b; std::cin >> a >> b; std::cout << a*b << std::endl;}'
+  assert.equal((await run(c,'10 20','C')).output,'Sum = 30\n')
+  assert.equal((await run(cpp,'10\n20','C++')).output,'200\n')
+  assert.equal((await run('#include <iostream>\nusing namespace std;\nint main(){cout<<"std::cout"<<endl;return 0;}','','C++')).output,'std::cout\n')
+  assert.equal((await run('#include <stdio.h>\nint main(){int a[3]={1,2,3};for(int i=0;i<3;i++){printf("%d\\n",a[i]*a[i]);}return 0;}','','C')).output,'1\n4\n9\n')
+  assert.match((await run(c,'','C')).error,/Input required/)
+  assert.match((await run('int main(){int a= ;return 0;}','','C')).error,/Syntax/)
+  assert.match((await run('#include <vector>\nint main(){return 0;}','','C++')).error,/unavailable/)
+  assert.equal((await run('int main(){while(1){} return 0;}','','C')).state,'Timed out')
+  console.log('C and C++ subset tests passed')
+}
