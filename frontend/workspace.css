@@ -103,3 +103,20 @@ body select option:checked {color:HighlightText;background-color:Highlight}
 #runtimeError{color:var(--red)}
 #studio section:has(#outputPanel:not([hidden])){min-height:710px}
 @media(max-width:950px){#studio section:has(#outputPanel:not([hidden])){height:760px}}
+#outputPanel .row{gap:6px;flex-wrap:wrap}
+#outputPanel .inputHead{margin-top:6px}
+#outputPanel label{margin:0}
+#outputPanel.expanded{position:fixed;inset:3%;z-index:20;max-height:none;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 0 0 100vmax #0009;padding:22px}
+#outputPanel.expanded #stdin{height:15vh}
+#outputPanel .tabsOut{margin:9px 0}
+#outputPanel [aria-pressed=true]{color:var(--mint);background:color-mix(in srgb,var(--mint) 10%,transparent)}
+#outputPanel #stdout{white-space:pre;overflow:auto;max-height:260px;tab-size:4}
+#outputPanel.expanded #stdout,#outputPanel.expanded #sheet{max-height:54vh}
+#outputPanel .choices select{padding:5px;max-width:125px}
+#sheet{overflow:auto;max-height:265px}
+#sheet table{width:100%;border-collapse:collapse;text-align:left}
+#sheet td,#sheet th{border:1px solid var(--line);padding:7px 10px;max-width:320px;overflow-wrap:anywhere}
+#sheet th{position:sticky;top:0;background:var(--panel);color:var(--mint)}
+.canvasBox{height:240px;position:relative}
+.expanded .canvasBox{height:48vh}
+#dataNote{margin:5px 0}

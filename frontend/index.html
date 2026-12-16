@@ -25,15 +25,17 @@ header,nav,.row,button,.bar,footer,.actions{display:flex;align-items:center;gap:
 <dialog id=saveDialog><form id=saveForm><h2>Save project</h2><p id=saveLocation>Code is stored in this browser. Avoid saving sensitive files on shared devices.</p><input required maxlength=60 id=projectName aria-label="Project name" placeholder="Project name"><div class=row><button type=button onclick="saveDialog.close()">Cancel</button><button class="primary end">Save snapshot</button></div></form></dialog>
 <main id=studio><div class="row intro"><div><h1>Code analyzer</h1><p>Find bugs, review suggestions, and fix your code.</p></div><div class="end actions"><button id=save>Save</button><button id=upload>Upload file</button><input id=file type=file hidden><button class=primary id=run>Analyze code</button></div></div>
 <div class=grid><section><div class=bar id=source>Code editor<select class=end id=lang aria-label=Language></select><button class=icon id=copy title="Copy code"></button><button class=icon id=download title="Download code"></button><button class=icon id=clearBtn title="Clear editor"></button></div><div class=editTools><button id=undoEdit title="Undo">↶ Undo</button><button id=redoEdit>↷ Redo</button><button id=formatBtn>Format</button><button id=findText>Find / replace</button><button id=toggleConsole aria-controls=outputPanel aria-expanded=false>Console</button><button class=end id=executeJS>▶ Run JS</button></div><div class=editor id=editorHost></div><div id=outputPanel hidden>
-<div class=row><b>Console</b><span id=execState role=status>Ready</span><button class=end id=clearOutput>Clear output</button></div>
-<label for=stdin>Input · one line per prompt() or readline()</label>
-<textarea id=stdin maxlength=8192 rows=2 placeholder="Optional input" spellcheck=false></textarea>
-<div class=out aria-live=polite><code id=stdout></code><code hidden id=runtimeError></code></div>
-<small>QuickJS · 2 s · 16 MiB heap · No DOM, network or Node APIs</small>
+<div class="row consoleHead"><b>Console</b><span id=execState role=status>Ready</span><button class=end id=expandOutput>Expand</button><button id=clearOutput>Clear output</button></div>
+<div class="row inputHead"><label for=stdin id=inputLabel>Input</label><button id=loadData class=end>Load data</button><input type=file hidden id=dataFile accept=".txt,.csv,.json,.tsv"></div>
+<textarea id=stdin maxlength=131072 rows=2 placeholder="Optional input · TXT, CSV, TSV or JSON" spellcheck=false></textarea>
+<div class="row tabsOut"><button data-view=text aria-pressed=true>Output</button><button data-view=table>Table</button><button data-view=chart>Chart</button><button class=end id=copyResult>Copy</button><button id=getResult>Download</button></div>
+<div id=textView class=out aria-live=polite><code id=stdout></code><code hidden id=runtimeError></code></div>
+<div id=dataOpts hidden><div class="row choices"><select id=dataSource aria-label="Read data from"><option value=output>Output</option><option value=input>Input</option></select><div class="row choices" id=chartOpts hidden><select aria-label="Chart type" id=chartKind><option value=bar>Bar</option><option value=line>Line</option><option value=pie>Pie</option><option value=scatter>Scatter</option></select><label>X <select id=xAxis></select></label><label>Y <select id=yAxis></select></label></div></div><p id=dataNote role=status></p><div id=sheet></div></div>
+<small id=runStats></small><small id=limits></small>
 </div><footer><span id=position></span><span class=end id=lines></span><span>UTF-8</span></footer></section>
 <div id=splitter role=separator tabindex=0 aria-label="Editor width" aria-orientation=vertical aria-valuemin=46 aria-valuemax=68 title="Drag or use arrow keys. Double-click to reset."></div><section id=review aria-label="Analysis results"></section></div></main>
 <dialog id=diffDialog aria-labelledby=diffTitle>
 <div class=bar><span id=diffTitle>Compare changes</span><button class=end id=closeDiff>Cancel</button></div>
 <div class=diffGrid><div><h3>Before</h3><code id=oldDoc></code></div><div><h3>After</h3><code id=newDoc></code></div></div>
 <footer><span>Review the changes before applying.</span><button class="primary end" id=confirmDiff>Apply changes</button></footer>
-</dialog><div hidden id=notice></div><script src="review.js"></script><script src="app.js"></script><script src="console.js"></script></html>
+</dialog><div hidden id=notice></div><script src="review.js"></script><script src="app.js"></script><script src="data-tools.js"></script><script src="console.js"></script></html>

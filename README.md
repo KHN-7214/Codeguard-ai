@@ -47,6 +47,19 @@ Open Workspace, select JavaScript, click Console and provide one line per prompt
     const b = Number(readline())
     console.log(a + b)
 
-The VM exposes no browser DOM, network, Node, timers or module imports. Use synchronous scripts. No automatic package installation. Limits are 100 KB source, 8,192 input characters, 32,768 output characters, a 16 MiB VM allocation limit and a 2 second interrupt deadline. A 5 second worker deadline includes startup. VM limits do not cover all browser memory. This is a local development tool, not a guarantee of isolation against hostile scripts. Only run code you trust.
+The VM exposes no browser DOM, network, Node, timers or module imports. Use synchronous scripts. No automatic package installation. Limits are 100 KB source, 131,072 input characters, 262,144 output characters, a 16 MiB VM allocation limit and a 2 second interrupt deadline. A 5 second worker deadline includes startup. VM limits do not cover all browser memory. This is a local development tool, not a guarantee of isolation against hostile scripts. Only run code you trust.
 
-After npm run build, use npm run test:runner to test the bundled runner. Other languages support analysis only.
+After npm run build, use npm run test:runner to test the bundled runner. Python also supports execution. Other languages support analysis only.
+
+
+## Python and data console
+
+Select Python and click Run Python. The local runner uses Skulpt (a subset of Python 3) inside QuickJS WebAssembly. This differs from the CPython static analyzer. Use basic scripts and input(), with one line per input. Desktop packages such as pandas, matplotlib and NumPy are unavailable. Python has a 32 MiB VM limit, a 2 second deadline including interpreter initialization, and the same 5 second worker timeout as JavaScript. Run only trusted scripts.
+
+    print("Day,Sales")
+    for i in range(1, 5):
+        print(str(i) + "," + str(i*i))
+
+Open Table or Chart and choose Output. Select Day for X and Sales for Y. Bar, line, scatter and pie charts are available. Choose Expand for more space. Input data can also be visualized directly. Load data reads UTF-8 TXT, CSV, TSV or JSON up to 256 KiB and 131,072 UTF-16 code units. JavaScript readAll() reads the entire input. Python input() reads a single line.
+
+Print one consistent CSV, TSV or JSON dataset without extra messages. A nonnumeric first row followed by numeric data is inferred as a header. Table and chart previews show the first 250 rows and support up to 50 columns. Copy and Download use the captured text output, including runtime errors. Elapsed time includes worker startup. Very large results are truncated with a notice.

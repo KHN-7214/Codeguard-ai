@@ -3,21 +3,22 @@ import variant from '@jitl/quickjs-wasmfile-release-sync'
 import wasm from '@jitl/quickjs-wasmfile-release-sync/wasm'
 
 // One VM and one worker per run. Only text input and text output cross the boundary.
-globalThis.onmessage=async ({data:{source,input}})=>{
+globalThis.onmessage=async ({data:{source,input,language}})=>{
+  const python=language==='Python'
   let output='',expired=false,full=false
   const finish=(state,error='')=>postMessage({state,error,output})
   try{
     const mod=await newQuickJSWASMModuleFromVariant(newVariant(variant,{wasmBinary:wasm.buffer}))
     const vm=mod.newContext()
     const rt=vm.runtime
-    rt.setMemoryLimit(16*1024*1024)
+    rt.setMemoryLimit((python?32:16)*1024*1024)
     rt.setMaxStackSize(512*1024)
     const deadline=performance.now()+2000
     rt.setInterruptHandler(()=>expired=performance.now()>=deadline)
     const write=vm.newFunction('write',arg=>{
       if(full||!arg||vm.typeof(arg)!=='string')return
-      const line=vm.getString(arg)+'\n'
-      const room=32768-output.length
+      const line=vm.getString(arg)+(python?'':'\n')
+      const room=262144-output.length
       output+=line.slice(0,room)
       full=line.length>room
     })
@@ -39,6 +40,7 @@ globalThis.onmessage=async ({data:{source,input}})=>{
       }).join(' '))
       globalThis.console={log,info:log,warn:(...a)=>log('Warning:',...a),error:(...a)=>log('Error:',...a)}
       globalThis.prompt=(question)=>{if(question)log(question);return lines[index++]??null}
+      globalThis.readAll=()=>stdin
       globalThis.readline=()=>lines[index++]??null
     })(__write,__stdin)`,'setup.js',{type:'global'})
     if(boot.error)return finish('Unavailable','Could not initialize the console.')
@@ -52,10 +54,37 @@ globalThis.onmessage=async ({data:{source,input}})=>{
       })
       return ((fields[0]||'Error')+': '+fields[1]+'\n'+fields[2]).trim()
     }
-    const result=vm.evalCode(source,'main.js',{type:'global'})
+    if(python){
+      for(const [name,lib] of [['skulpt.js',PY_CORE],['stdlib.js',PY_LIB]]){
+        const init=vm.evalCode(lib,name,{type:'global'})
+        if(init.error)return finish('Unavailable',describe(init.error))
+        init.value.dispose()
+      }
+      const script=vm.newString(source)
+      vm.setProp(vm.global,'__source',script)
+      script.dispose()
+      source=`Sk.configure({
+        __future__:Sk.python3,output:text=>console.log(text),
+        inputfunTakesPrompt:true,
+        inputfun:question=>{
+          if(question)console.log(question)
+          const line=readline()
+          if(line===null)throw new Sk.builtin.EOFError("Provide more input lines")
+          return line
+        },
+        read:name=>{
+          if(!Object.prototype.hasOwnProperty.call(Sk.builtinFiles.files,name))throw "Module unavailable"
+          return Sk.builtinFiles.files[name]
+        }
+      })
+      try{Sk.importMainWithBody("<stdin>",false,__source,false)}
+      catch(e){throw new Error(String(e))}`
+    }
+    const result=vm.evalCode(source,python?'python.js':'main.js',{type:'global'})
     let error=''
     if(result.error){
       if(!expired)error=describe(result.error)
+      if(python)error=error.split('\n    at ')[0].replace(/^Error: /,'')
       result.error.dispose()
     }else{
       result.value.dispose()
@@ -65,7 +94,7 @@ globalThis.onmessage=async ({data:{source,input}})=>{
         jobs.error.dispose()
       }
     }
-    if(full)output+='\n[Output truncated at 32,768 characters]'
+    if(full)output+='\n[Output truncated at 262,144 characters]'
     if(expired)return finish('Timed out','Stopped after 2 seconds. Check for an endless loop.')
     if(error)return finish('Error',error)
     vm.dispose()
