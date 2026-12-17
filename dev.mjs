@@ -9,7 +9,8 @@ const args=process.argv.slice(2)
 const setup=args.includes('--setup-lab')
 const check=args.includes('--check')||setup
 const update=args.includes('--update')
-const force=args.includes('--repair')
+const release=args.includes('--release')
+const force=args.includes('--repair')||release
 function run(program,...params){
  const result=spawnSync(program,params,{stdio:'inherit'})
  if(result.error) throw result.error
@@ -62,6 +63,17 @@ if(check){
  npm('run','test:runner')
  run(process.execPath,'--experimental-strip-types','visual-tests.mjs')
  run(python,'lab_checks.py')
+ if(release){
+  run(python,'test_capacity.py')
+  run(python,'release_check.py')
+  if(args.includes('--live')){
+   run('docker','info','--format','{{.OSType}}')
+   run('ollama','list')
+   run(python,'lab_checks.py','--live')
+   run(python,'ai_quality.py')
+  }else console.log('Live Docker and Ollama checks skipped. Use npm run release:live to include them.')
+  console.log('Local release checks complete. No deployment was performed.')
+ }
  if(setup){
   run('docker','info','--format','{{.OSType}}')
   run('ollama','list')
