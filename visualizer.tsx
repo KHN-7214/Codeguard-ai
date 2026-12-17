@@ -49,7 +49,7 @@ function Compare({data}:{data:string}){
   return {name,comparisons:steps.filter(f=>f.note.startsWith('Compare ')).length,swaps:steps.filter(f=>f.note.startsWith('Swap ')).length}
  }),[data])
  const peak=Math.max(1,...results.map(r=>r.comparisons+r.swaps))
- return <details className="insight"><summary>Compare five sorts on this input</summary>
+ return <details className="insight"><summary>Compare {results.length} sorts on this input</summary>
  <p>Each bar counts key comparisons in green and swaps in blue. Counts depend on the values and their order.</p>
  {results.map(r=><div className="sortRow" key={r.name}><span>{r.name}</span><div><span style={{width:r.comparisons*100/peak+'%'}}/><span style={{width:r.swaps*100/peak+'%'}}/></div><small>{r.comparisons} comparisons · {r.swaps} swaps</small></div>)}</details>
 }
