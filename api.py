@@ -60,6 +60,7 @@ async def analyze(request: Request):
     lines = source.split("\n")
     def warn(node,title,msg):
         issues.append(dict(n=node.lineno-1,type="Warning",title=title,msg=msg))
+    assigned={id(x.value) for x in ast.walk(tree) if isinstance(x,(ast.Assign,ast.AnnAssign))}
     for node in ast.walk(tree):
         # Only compare adjacent statements in the same suite.
         for field in ("body", "orelse", "finalbody"):
@@ -86,6 +87,21 @@ async def analyze(request: Request):
                     warn(default,"Shared mutable default","Use None and create a fresh collection inside the function.")
                     issues[-1]["hint"] = "Example for a list parameter named items"
                     issues[-1]["example"] = "def collect(items=None):\n    if items is None:\n        items = []\n    return items"
+        if isinstance(node,ast.Assert) and isinstance(node.test,ast.Tuple) and node.test.elts:
+            warn(node,"Assertion always passes","A nonempty tuple is truthy even when its first item is false.")
+            issues[-1].update(hint="Separate the condition and message without wrapping them in a tuple.", example='assert total >= 0, "Negative total"')
+        if isinstance(node,ast.Dict):
+            seen={}
+            for key in node.keys:
+                if isinstance(key,ast.Constant):
+                    if key.value in seen:
+                        warn(key,"Duplicate dictionary key",f"This replaces the value for the same key on line {seen[key.value]}.")
+                        issues[-1]["hint"]="Give each value a distinct key, or collect multiple values in a list."
+                    seen[key.value]=key.lineno
+        if isinstance(node,ast.Call) and isinstance(node.func,ast.Attribute) and node.func.attr in ('sort','reverse','append','extend') and isinstance(node.func.value,ast.List):
+            if id(node) in assigned:
+                warn(node,"Assigned list method result",f"list.{node.func.attr}() changes the list in place and returns None.")
+                issues[-1].update(hint="Assign the list first, then call its method on a separate line.",example="items = [3, 1, 2]\nitems.sort()")
         if isinstance(node,ast.ExceptHandler) and node.type is None:
             warn(node,"Bare except","Catch the specific exception you expect.")
             issues[-1]["hint"] = "For example, if int(text) may fail, catch ValueError and handle invalid input."
