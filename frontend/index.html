@@ -40,9 +40,11 @@ header,nav,.row,button,.bar,footer,.actions{display:flex;align-items:center;gap:
 <footer><span>Review the changes before applying.</span><button class="primary end" id=confirmDiff>Apply changes</button></footer>
 </dialog><div hidden id=notice></div><dialog id="localLab" aria-labelledby="labTitle">
 <div class="labRow"><h2 id="labTitle">Project Lab</h2><button id="labSave">Download project</button><button onclick="document.getElementById('labLoad').click()">Open project</button><input hidden type="file" id="labLoad" accept=".json"><button id="labClose">Close</button></div>
-<p>Projects stay in this tab until refresh. Download a copy to keep it. Run only code you trust.</p>
+<p>Download a copy before closing this tab. Run only code you trust.</p>
 <div class="labGrid"><div>
 <div class="labRow"><select id="labFiles" aria-label="Current file"></select><button id="labAdd">+ File</button><button id="labImport">Copy from workspace</button><button id="labDelete">Delete file</button></div>
+<div id="fileStrip" role="group" aria-label="Project files"></div>
+<div id="draftState" role="status"></div>
 <textarea id="labCode" aria-label="Project code" spellcheck="false"></textarea>
 <label>Program input<textarea id="labInput" spellcheck="false"></textarea></label>
 </div><div>
