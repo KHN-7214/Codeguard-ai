@@ -17,6 +17,12 @@ async def worker_isolation(request: Request, call_next):
     response.headers["Cross-Origin-Embedder-Policy"] = "require-corp"
     return response
 
+@app.get("/favicon.ico", include_in_schema=False)
+@app.get("/guard.svg", include_in_schema=False)
+def icon():
+    from fastapi.responses import FileResponse
+    return FileResponse("frontend/guard.svg",media_type="image/svg+xml",headers={"Cache-Control":"public, max-age=86400"})
+
 @app.get("/health")
 def health():
     return {"ok": True}
