@@ -1,6 +1,22 @@
 # CodeGuard AI
 
 See [Optional backups and hosting](HOSTING.md) for steps 82–91, service boundaries and release checks.
+## Local startup and browser checks
+
+On Windows run `npm.cmd run lab -- --open` for Project Lab or `npm.cmd start -- --open` for basic editing. The launcher binds to loopback, checks the health response, homepage and required bundles, then asks the default browser to open. Keep the terminal running. Ctrl+C stops the service. A verification command such as `npm.cmd run check` exits on completion.
+
+If the browser reports a refused connection, look for **CodeGuard ready** in the running terminal. From a second PowerShell terminal run `Invoke-RestMethod http://127.0.0.1:8000/health`. If startup reports a port conflict, check `Get-NetTCPConnection -LocalPort 8000 -State Listen` before stopping any previous CodeGuard process. Leave unrelated services alone.
+
+The startup smoke check runs on a temporary loopback port during `npm.cmd run check`. For the optional end-to-end suite, keep the local server running on port 8000. In a second terminal with a Python environment active, run the following commands.
+
+```powershell
+python -m pip install playwright
+python -m playwright install chromium firefox webkit
+python test_browser.py chromium firefox webkit
+```
+
+These checks use disposable browser contexts with Neon requests blocked. They cover example editing, guest project save and reopen, analysis, focus mode, Project Lab and seven screens at three widths. They do not certify live accounts, AI, remote execution or native devices. See [the preview privacy and usage draft](PREVIEW.md).
+
 ## Run the complete local workspace
 
 Install Node.js 24 with npm and Python 3.12. Open the folder containing package.json in VS Code. If you downloaded a ZIP, extract it first.
