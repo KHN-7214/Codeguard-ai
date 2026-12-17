@@ -18,7 +18,7 @@ instructions={
              'in exactly one fenced code block. No omitted helpers. Explain the bottleneck, '
              'before and after time and space complexity, tradeoffs, and regression tests. '
              'If no justified improvement exists, say so. Never invent measured speedups.'),
- 'debug':'Debug the code. Explain each error and warning with file and line, prevention tips, corrected code and test cases.',
+ 'debug':'Debug the entry file using the project as context. Return exactly one fenced code block with the complete corrected entry file in its original language. Preserve public interfaces and input format. Explain each error and warning separately with the original file and line, cause, consequence and prevention. Give one failing input, expected output and a boundary test in plain text. Flag uncertain assumptions and changes needed in other files. Do not invent failures.',
  'solve':'Solve the problem in the selected language. Give a step-by-step explanation, complete code, tests and complexity.',
  'cost':'Estimate time and auxiliary space complexity. Define variables and assumptions, analyze loops, calls and allocations. State best and worst cases and uncertainty. Explain the reasoning.'
 }
@@ -97,6 +97,11 @@ def ai(job):
     task=instructions[job['action']]
     payload={k:job.get(k) for k in ('language','question')}
     if job['action']!='solve':payload.update(entry=job['entry'],files=job['files'])
+    if job['action'] in ('debug','optimize'):
+        task+=' Label the code fence with '+suffixes[job['language']]+'.' if job['language']!='Python' else ' Label the code fence with python.'
+    if job['action']=='debug' and job.get('input'):
+        payload['sample_input']=job['input'][:800]
+        if len(job['input'])>800:payload['input_truncated']=True
     if job['action']=='chat':
         if not payload['question'].strip():raise ValueError('Enter a question for the assistant.')
         turns=job.get('history',[])
