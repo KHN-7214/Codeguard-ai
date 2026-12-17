@@ -129,3 +129,51 @@ summary{cursor:pointer}
  #logbook article{flex-wrap:wrap}
 }
 @media(prefers-reduced-motion:no-preference){#cloudPanel details[open]>label{animation:entry .18s ease-out}}
+
+/* Workspace, library and project review */
+body{--inset:color-mix(in srgb,var(--panel) 54%,var(--bg));--soft:color-mix(in srgb,var(--mut) 10%,transparent)}
+main h1{letter-spacing:-.045em;font-weight:720}
+#landing .windowDots{width:8px;height:8px;background:var(--red);border-radius:100%;box-shadow:14px 0 var(--yellow),28px 0 var(--mint);margin-right:32px}
+#landing .window .bar{background:var(--inset)}
+#landing .window .sample{background:var(--bg)}
+#landing .launchpad a,#cards article,.metrics>div{transition:border-color .18s,transform .18s,box-shadow .18s}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+ #landing .launchpad a:hover,#cards article:hover{transform:translateY(-3px);border-color:var(--edge);box-shadow:0 12px 26px #0001}
+}
+#cards article{display:flex;flex-direction:column;justify-content:space-between;margin:0}
+#cards article em,#logbook article em{font:600 12px ui-monospace,monospace;background:var(--tint);padding:4px 8px;border-radius:6px}
+#cards article .row,#logbook article .row{flex-wrap:wrap;gap:14px}
+#cards article button:first-child,#logbook article button{background:var(--tint);color:var(--mint);padding:9px 14px}
+.libraryTools,#checkSummary,.findingControls{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.libraryTools{margin:24px 0 0;padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.libraryTools input,.libraryTools select{background:var(--bg);color:var(--text);padding:10px 12px;border:1px solid var(--line);border-radius:8px;height:42px}
+.libraryTools input{font:inherit;flex:1 1 200px;min-width:0}
+.libraryTools span,.findingControls span{font-size:13px;font-variant-numeric:tabular-nums;color:var(--mut)}
+#checkSummary{margin-top:16px}
+#checkSummary button,#localLab #undoSuggestion{padding:8px 11px;font-size:12px;background:var(--inset)}
+#checkSummary summary{color:var(--mut);font-size:13px}
+.checkRing{width:32px;height:32px;border-radius:50%;background:radial-gradient(closest-side,var(--panel) 70%,transparent 73%),conic-gradient(var(--mint) var(--value),var(--soft) 0)}
+.findingControls{padding-right:10px;gap:5px}
+.findingControls span{margin-right:6px}
+#checkSummary .findingControls button{font-size:17px;padding:4px 10px}
+#localLab #applySuggestion{background:var(--mint);color:var(--ink)}
+#visualPage input,#localLab textarea,#localLab input{border-radius:9px}
+#overviewPage .metrics>div{border-top:2px solid var(--edge)}
+#overviewPage .metrics strong{line-height:1.35}
+#cloudPanel #cloudLogin .row{gap:10px}
+#prefs #cloudPanel button[data-cloud=login]{color:var(--ink)}
+#prefs article h3{margin-top:0}
+@media(min-width:1050px){
+ #prefs:not([hidden]){display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px 22px;align-content:start}
+ #prefs>h1,#prefs>p{grid-column:1/-1;margin:0}
+ #prefs #cloudPanel{grid-row:3/span 6;max-width:none;align-self:start}
+ #prefs article{margin:0}
+}
+@media(max-width:600px){
+ .libraryTools>*{flex:1 1 auto;min-width:0}
+ .libraryTools input{flex-basis:100%;font-size:16px}
+ #checkSummary .findingControls{width:100%;justify-content:flex-end}
+ .findingControls span{margin-right:auto}
+ #checkSummary .findingControls button{min-width:42px;min-height:42px;justify-content:center}
+ #landing .windowDots{display:none}
+}
