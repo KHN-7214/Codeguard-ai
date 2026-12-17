@@ -1,5 +1,17 @@
 (()=>{
  const el=id=>document.getElementById(id)
+ const remote=!['localhost','127.0.0.1','[::1]'].includes(location.hostname)
+ let consent=false
+ async function requestLab(url,options){
+  if(remote){
+   if(!consent&&!confirm('Send source files and the required input or question to hosted services? AI requests use Cloudflare. Consent lasts until you close Project Lab.'))throw Error('Cancelled.')
+   consent=true
+   const token=await window.cgToken()
+   if(!token)throw Error('Sign in through Settings to access hosted tools.')
+   options.headers.Authorization='Bearer '+token
+  }
+  return fetch(url,options)
+ }
  const dialog=el('localLab'),source=el('labCode'),picker=el('labFiles'),entry=el('labEntry'),out=el('labResult'),status=el('labStatus')
  const suffix={JavaScript:'js',TypeScript:'ts',Python:'py',Java:'java',C:'c','C++':'cpp','C#':'cs',Go:'go',PHP:'php'}
  const language=n=>Object.keys(suffix).find(l=>n.endsWith('.'+suffix[l]))
@@ -351,7 +363,7 @@ print(dp[-1][-1])`)
    const tests=challenge>=0?[...activeLesson.tests,extra[challenge]]:activeLesson.tests
    for(const [stdin,expected] of tests){
     note('Checking case '+(lines.length+1)+' of '+tests.length+'…')
-    const res=await fetch('/api/lab',{method:'POST',headers:{'Content-Type':'application/json','X-CodeGuard':'local'},body:JSON.stringify({...job,input:stdin})})
+    const res=await requestLab('/api/lab',{method:'POST',headers:{'Content-Type':'application/json','X-CodeGuard':'local'},body:JSON.stringify({...job,input:stdin})})
     const data=await res.json()
     if(!res.ok)throw Error(data.detail)
     const actual=data.output.trim().replace(/\r\n/g,'\n')
@@ -438,6 +450,7 @@ print(dp[-1][-1])`)
  populate()
  let timer
  function save(){
+  if(window.cgRestoring)return
   clearTimeout(timer)
   if(original){state.textContent='Temporary example · Download to keep edits';return}
   if(!current)return
@@ -643,7 +656,7 @@ print(dp[-1][-1])`)
   step=dest<0?frames.length-1:dest
   show()
  }))
- dialog.addEventListener('close',()=>{pause();forgetChat()})
+ dialog.addEventListener('close',()=>{consent=false;pause();forgetChat()})
  function hint(message){
   const rules=[
    [/ZeroDivisionError|division by zero/i,'The divisor is zero. Check it before dividing and handle zero explicitly.'],
@@ -674,6 +687,13 @@ print(dp[-1][-1])`)
  assistant.id='labAssistant'
  assistant.innerHTML='<summary>Local AI assistant</summary><p>Use the question box above. Chat keeps the last three exchanges in this open Lab session. Review suggestions before running them.</p><div class="labRow"><button data-lab="chat">Ask AI</button><button id="chatClear">Clear chat</button><button data-lab="document">Document code</button><button data-lab="tests">Generate tests</button><button data-lab="review">Review project</button></div><div class="labRow"><label>Translate to <select id="labTarget"></select></label><button data-lab="translate">Translate</button></div><div id="labConversation"></div>'
  optimize.parentElement.after(assistant)
+ if(remote){
+  assistant.querySelector('summary').textContent='Cloud AI assistant'
+  dialog.querySelectorAll('p').forEach(p=>{
+   if(p.textContent.startsWith('Local Ollama'))p.textContent='Cloud AI requires sign-in. Review suggestions before using them.'
+   if(p.textContent.startsWith('Docker runs'))p.textContent='Hosted runs require sign-in and a configured isolated runner.'
+  })
+ }
  const target=el('labTarget'),conversation=el('labConversation')
  for(const lang of Object.keys(suffix))target.add(new Option(lang,lang))
  let thread=[],chatVersion=0
@@ -765,7 +785,7 @@ print(dp[-1][-1])`)
    if(!same()){clearComparison();note('Project changed. Optimize again.');return}
    const stdin=input.value
    const run=async text=>{
-    const res=await fetch('/api/lab',{method:'POST',headers:{'Content-Type':'application/json','X-CodeGuard':'local'},
+    const res=await requestLab('/api/lab',{method:'POST',headers:{'Content-Type':'application/json','X-CodeGuard':'local'},
      body:JSON.stringify({...job,action:'run',question:'',input:stdin,files:{...job.files,[job.entry]:text}})})
     const data=await res.json()
     if(!res.ok)throw Error(data.detail)
@@ -812,7 +832,7 @@ print(dp[-1][-1])`)
   verify.disabled=use.disabled=back.disabled=true
   actions.forEach(b=>b.disabled=true)
   try{
-   const res=await fetch('/api/lab',{method:'POST',headers:{'Content-Type':'application/json','X-CodeGuard':'local'},body:JSON.stringify(job)})
+   const res=await requestLab('/api/lab',{method:'POST',headers:{'Content-Type':'application/json','X-CodeGuard':'local'},body:JSON.stringify(job)})
    const data=await res.json()
    if(!res.ok)throw Error(data.detail)
    note(job.entry+' · '+btn.textContent+' · '+data.ms+' ms including startup'+(data.error?' · Stopped':' · Finished'))
