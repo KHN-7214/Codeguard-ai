@@ -333,6 +333,24 @@ for(const key of ['home','dashboard','workspace','visualizer','projects','histor
  button.onclick=()=>{palette.close();location.hash=key}
  palette.append(button)
 }
+const shortcuts=[
+ ['Project Lab','l',()=>document.getElementById('labOpen').click()],
+ ['Reindent file','i',()=>code.reindent()],
+ ['Format code','f',()=>formatBtn.hidden?code.reindent():formatBtn.click()],
+ ['Find in code','g',()=>code.search()]
+]
+for(const [label,key,fn] of shortcuts){
+ const b=document.createElement('button')
+ b.textContent=label+' · Alt+Shift+'+key.toUpperCase()
+ b.onclick=()=>{palette.close();location.hash='workspace';setTimeout(fn,60)}
+ palette.append(b)
+}
+document.addEventListener('keydown',e=>{
+ if(e.altKey&&e.shiftKey&&!e.repeat&&!studio.hidden&&!document.querySelector('dialog[open]')){
+  const action=shortcuts.find(([,k])=>e.code==='Key'+k.toUpperCase())
+  if(action){e.preventDefault();action[2]()}
+ }
+})
 quick.onclick=()=>palette.showModal()
 document.addEventListener('keydown',e=>{
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){
