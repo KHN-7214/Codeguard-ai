@@ -28,6 +28,31 @@ function Diagram({frame:f,graph}:{frame:Frame,graph:boolean}){
  </svg></div>
 }
 
+function Growth(){
+ const [limit,setLimit]=useState(16)
+ const curves:[string,string,(n:number)=>number][]=[
+  ['log₂ n','var(--mut)',Math.log2],['n','var(--mint)',n=>n],
+  ['n log₂ n','var(--blue)',n=>n*Math.log2(n)],['n²','var(--yellow)',n=>n*n]
+ ]
+ return <details className="insight"><summary>How running time grows</summary>
+ <p>Theoretical work units on a linear scale. Each curve starts at n = 1. These are illustrative functions, not measured times.</p>
+ <label>Input size · {limit}<input aria-label="Maximum input size" type="range" min={4} max={64} value={limit} onChange={e=>setLimit(+e.target.value)}/></label>
+ <svg className="growth" role="img" aria-label={'Growth curves up to input size '+limit} viewBox="0 0 540 230">
+ {[0,.5,1].map(r=><g key={r}><line x1="54" x2="520" y1={200-r*176} y2={200-r*176} stroke="var(--line)"/><text x="46" y={204-r*176} textAnchor="end">{Math.round(limit*limit*r)}</text></g>)}
+ {curves.map(([name,color,fn])=><polyline key={name} stroke={color} fill="none" strokeWidth="2.5" points={Array.from({length:limit},(_,i)=>(54+466*i/(limit-1))+','+(200-176*fn(i+1)/(limit*limit))).join(' ')}/>)}
+ <text x="54" y="222">1</text><text x="520" y="222" textAnchor="end">n = {limit}</text></svg>
+ <div className="curveLegend">{curves.map(([name,color,fn])=><span key={name} style={{color}}>{name} · {+fn(limit).toFixed(2)}</span>)}</div></details>
+}
+function Compare({data}:{data:string}){
+ const results=useMemo(()=>Object.keys(examples).filter(n=>n.endsWith('sort')).map(name=>{
+  const steps=trace(name,data)
+  return {name,comparisons:steps.filter(f=>f.note.startsWith('Compare ')).length,swaps:steps.filter(f=>f.note.startsWith('Swap ')).length}
+ }),[data])
+ const peak=Math.max(1,...results.map(r=>r.comparisons+r.swaps))
+ return <details className="insight"><summary>Compare five sorts on this input</summary>
+ <p>Each bar counts key comparisons in green and swaps in blue. Counts depend on the values and their order.</p>
+ {results.map(r=><div className="sortRow" key={r.name}><span>{r.name}</span><div><span style={{width:r.comparisons*100/peak+'%'}}/><span style={{width:r.swaps*100/peak+'%'}}/></div><small>{r.comparisons} comparisons · {r.swaps} swaps</small></div>)}</details>
+}
 function Visualizer(){
  const [mode,choose]=useState('Bubble sort'),[data,edit]=useState(examples[mode]),[start,root]=useState('')
  const [index,seek]=useState(0),[playing,play]=useState(false),[speed,rate]=useState(1)
@@ -71,6 +96,8 @@ function Visualizer(){
  </div>
  <div className="viz-note" aria-live="polite"><strong>Step {index+1} of {last+1}</strong> {f.note}
  {f.order&&<p>Visit order · {f.order}</p>}</div></>:<p role="alert">{result.error}</p>}
- </div></>
+ </div>
+ {f&&mode.endsWith('sort')&&<Compare data={data}/>}
+ <Growth/></>
 }
 createRoot(document.getElementById('visualPage')!).render(<Visualizer/>)
