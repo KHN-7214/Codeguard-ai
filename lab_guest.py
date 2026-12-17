@@ -26,11 +26,74 @@ def csharp_commands(sources):
     ]
 
 
+# The inspector session stays inside Node in the disposable runner.
+JS_TRACE = r"""
+const inspector = require('node:inspector')
+const session = new inspector.Session()
+const url = require('node:url').pathToFileURL(process.argv[1]).href
+const steps = []
+const send = (method, args, done) => session.post(method,args,(err,res)=>{if(!err&&done)done(res)})
+session.connect()
+send('Debugger.enable',{})
+let script
+session.on('Debugger.scriptParsed',({params:p})=>{
+ if(p.url!==url)return
+ script=p.scriptId
+ send('Debugger.getPossibleBreakpoints',{start:{scriptId:script,lineNumber:0,columnNumber:0}},({locations})=>{
+  const seen=new Set()
+  for(const loc of locations){
+   if(seen.has(loc.lineNumber))continue
+   seen.add(loc.lineNumber)
+   send('Debugger.setBreakpoint',{location:loc})
+   if(seen.size===500)break
+  }
+ })
+})
+session.on('Debugger.paused',({params:p})=>{
+ try {
+  const frames=p.callFrames.filter(f=>f.location.scriptId===script)
+  if(!frames.length)return
+  const top=frames[0], values=Object.create(null)
+  for(const scope of top.scopeChain.filter(s=>['local','block','closure','script'].includes(s.type)).slice(0,3)){
+   send('Runtime.getProperties',{objectId:scope.object.objectId,ownProperties:true},({result})=>{
+    for(const {name,value} of result){
+     if(!value||['module','exports','require','__dirname','__filename'].includes(name)||name in values)continue
+     if(Object.keys(values).length>=10)break
+     values[name.slice(0,32)]=String(value.unserializableValue??value.description??value.value).slice(0,56)
+    }
+   })
+  }
+  steps.push({line:top.location.lineNumber+1,function:top.functionName||'main',values,
+   stack:frames.slice(0,8).reverse().map(f=>(f.functionName||'main').slice(0,32)+' @ '+(f.location.lineNumber+1)),
+   memory:'Node heap in use: '+process.memoryUsage().heapUsed+' bytes'})
+  if(steps.length>=200)session.disconnect()
+ } finally {if(steps.length<200)send('Debugger.resume',{})}
+})
+process.on('exit',()=>{require('node:fs').writeSync(2,'\nCG_TRACE:'+JSON.stringify(steps))})
+"""
+
+def js_trace(entry, stdin, env):
+    import tempfile
+    Path('.trace.cjs').write_text(JS_TRACE)
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        run=subprocess.run(['node','--require','./.trace.cjs',entry],env=env,input=stdin.encode(),stdout=out,stderr=err)
+        out.seek(0)
+        err.seek(0)
+        error,_,raw=err.read(600000).partition(b'\nCG_TRACE:')
+        frames=json.loads(raw or b'[]')
+        message=error[:4000].decode(errors='replace')
+        if run.returncode and not message:message=f'Node exited with {run.returncode}'
+        if not frames and not message:message='No executable entry-file lines recorded.'
+        output=out.read(65537)
+        return dict(output=output[:65536].decode(errors='replace')+ (' [Output truncated]' if len(output)>65536 else ''),
+                    frames=frames,error=message)
+
 def execute(job):
     files = job['files']
     entry = job['entry']
     lang = job['language']
     for name, source in files.items():
+        Path(name).parent.mkdir(parents=True,exist_ok=True)
         Path(name).write_text(source, encoding='utf8')
     env = dict(os.environ, HOME=os.getcwd(), TMPDIR=os.getcwd(), GOMAXPROCS='2',
                GO111MODULE='off', DOTNET_PROCESSOR_COUNT='2',
@@ -39,11 +102,11 @@ def execute(job):
     commands = {
         'Python': [['python3', entry]],
         'JavaScript': [['node',entry]],
-        'TypeScript': [['tsc','--target','es2020','--module','commonjs','--outDir','out',*paths('.ts')],['node','out/'+entry[:-3]+'.js']],
+        'TypeScript': [['tsc','--target','es2020','--module','commonjs','--rootDir','.','--outDir','out',*paths('.ts')],['node','out/'+entry[:-3]+'.js']],
         'C': [['gcc','-std=c17',*paths('.c'),'-lm','-o','program'],['./program']],
         'C++': [['g++','-std=c++17',*paths('.cpp'),'-o','program'],['./program']],
-        'Java': [['javac','-J-Xmx256m',*paths('.java')],['java','-Xmx256m',entry[:-5]]],
-        'Go': [['go','run',*paths('.go')]],
+        'Java': [['javac','-d','.','-J-Xmx256m',*paths('.java')],['java','-Xmx256m',Path(entry).stem]],
+        'Go': [['go','run',*[n for n in paths('.go') if Path(n).parent==Path(entry).parent]]],
         'PHP': [['php',entry]],
         'C#': csharp_commands(paths('.cs')) if lang == 'C#' else []
     }
@@ -57,6 +120,7 @@ def execute(job):
             cap = min(cap, hard)
         resource.setrlimit(resource.RLIMIT_FSIZE, (cap, cap))
     if job['action']=='trace':
+        if lang=='JavaScript':return js_trace(entry,job['input'],env)
         return trace(entry,job['input'])
     import tempfile
     for argv in commands[lang]:
@@ -90,13 +154,22 @@ def trace(entry,stdin):
             import reprlib
             return reprlib.repr(value)[:80]
         return '<object>'
+    def matches(f):
+        return os.path.abspath(f.f_code.co_filename)==os.path.abspath(entry)
     def record(frame,event,arg):
-        if event=='line' and Path(frame.f_code.co_filename).name==entry:
+        if event=='line' and matches(frame):
             if len(frames)>=200:raise Limit()
-            frames.append(dict(line=frame.f_lineno, function=frame.f_code.co_name,
-                values={k[:40]:state(v) for k,v in list(frame.f_locals.items())[:20] if not k.startswith('__')}))
+            stack=[]
+            parent=frame
+            while parent and len(stack)<8:
+                if matches(parent):stack.append(parent.f_code.co_name[:32]+' @ '+str(parent.f_lineno))
+                parent=parent.f_back
+            size=sum(sys.getsizeof(v) for k,v in list(frame.f_locals.items())[:20]
+                     if not k.startswith('__') and type(v) in (int,float,str,dict,list,set,tuple,bool))
+            frames.append(dict(stack=stack[::-1],memory=f'Sampled Python locals (shallow): {size} bytes',line=frame.f_lineno, function=frame.f_code.co_name,
+                values={k[:32]:state(v) for k,v in list(frame.f_locals.items())[:12] if not k.startswith('__')}))
         return record
-    sys.path.insert(0,os.getcwd())
+    sys.path.insert(0,str(Path(entry).resolve().parent))
     sys.stdin=io.StringIO(stdin)
     error=''
     try:
