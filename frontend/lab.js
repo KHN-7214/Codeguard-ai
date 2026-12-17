@@ -7,12 +7,56 @@
  const note=s=>status.textContent=s
  const strip=el('fileStrip'),state=el('draftState'),key='cg.lab.draft.v1'
  const positions=new Map()
+ const tools=document.createElement('div')
+ tools.className='labRow'
+ const sort=document.createElement('select')
+ sort.id='labSort'
+ sort.setAttribute('aria-label','File order')
+ sort.add(new Option('Project order','project'))
+ sort.add(new Option('Name A–Z','name'))
+ sort.add(new Option('File type','type'))
+ sort.onchange=()=>draw(current,entry.value)
+ const action=(id,label,handler)=>{
+  const button=document.createElement('button')
+  button.id=id
+  button.textContent=label
+  button.onclick=handler
+  return button
+ }
+ const validName=n=>/^[A-Za-z_]\w{0,48}\.(js|ts|py|c|cpp|h|hpp|cs|java|go|php|txt|json)$/.test(n)
+ function rename(){
+  const old=current
+  const name=prompt('Rename file, including extension. Update references manually.',old)?.trim()
+  if(!name||name===old)return
+  if(!validName(name))return note('Invalid filename. Try helper.py or Main.java.')
+  if(Object.hasOwn(files,name))return note('That filename already exists.')
+  const main=entry.value===old?name:entry.value
+  files=Object.fromEntries(Object.entries(files).map(([n,v])=>[n===old?name:n,v]))
+  positions.delete(old)
+  current=name
+  draw(name,main)
+  note('Renamed '+old+' to '+name+'. Check imports and references.')
+ }
+ function duplicate(){
+  if(Object.keys(files).length>=16)return note('Maximum 16 files.')
+  const [base,ext]=current.split('.')
+  let next
+  for(let i=1;!next;i++){
+   const tail='_copy'+(i===1?'':i)
+   const candidate=base.slice(0,49-tail.length)+tail+'.'+ext
+   if(!Object.hasOwn(files,candidate))next=candidate
+  }
+  const name=prompt('Duplicate '+current+' as',next)?.trim()
+  if(name)add(name,files[current])
+ }
+ tools.append(action('labRename','Rename',rename),action('labDuplicate','Duplicate',duplicate),sort)
+ strip.before(tools)
  let timer
  function save(){
   clearTimeout(timer)
   if(!current)return
   try{
-   sessionStorage.setItem(key,JSON.stringify({files,current,entry:entry.value}))
+   sessionStorage.setItem(key,JSON.stringify({files,current,entry:entry.value,order:sort.value}))
    state.textContent='Saved in this tab · Refresh recovery on'
   }catch{
    state.textContent='Draft not saved. Download project before refreshing.'
@@ -25,6 +69,7 @@
    const p=JSON.parse(raw)
    const names=validateProject(p)
    files=p.files
+   sort.value=["name","type"].includes(p.order)?p.order:"project"
    draw(names.includes(p.current)?p.current:names[0],p.entry)
    note('Recovered your project after refresh.')
    return true
@@ -60,6 +105,9 @@
  }
  function draw(name,main){
   const names=Object.keys(files)
+  const byName=(a,b)=>a.localeCompare(b,'en',{numeric:true})
+  if(sort.value==='name')names.sort(byName)
+  if(sort.value==='type')names.sort((a,b)=>byName(a.split('.')[1],b.split('.')[1])||byName(a,b))
   strip.replaceChildren(...names.map(n=>{
    const tab=document.createElement('button')
    tab.type='button'
@@ -74,7 +122,7 @@
  }
  function add(name,value){
   if(!name)return
-  if(!/^[A-Za-z_]\w{0,48}\.(js|ts|py|c|cpp|h|hpp|cs|java|go|php|txt|json)$/.test(name))return note('Use a simple filename such as helper.py or Main.java.')
+  if(!validName(name))return note('Use a simple filename such as helper.py or Main.java.')
   if(Object.hasOwn(files,name)||Object.keys(files).length>=16)return note('Choose a unique name. Maximum 16 files.')
   files[name]=value
   draw(name,entry.value)
