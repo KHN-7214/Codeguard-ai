@@ -42,7 +42,12 @@ if __name__=='__main__':
         try:validate(dict(example('Python'),files={invalid:'x'},entry=invalid))
         except ValueError:pass
         else:raise AssertionError(invalid)
-    if '--live' in sys.argv:
+    if '--csharp' in sys.argv:
+        result = container(example('C#'))
+        if result.get('error') or result.get('output','').strip() != '42':
+            raise SystemExit('C# check failed: ' + str(result))
+        print('C# passed')
+    elif '--live' in sys.argv:
         check(container,examples)
         for mode in ('solve','debug','cost'):
             answer=ai(dict(example('Python'),action=mode,question='Double an integer. Show an example.'))
