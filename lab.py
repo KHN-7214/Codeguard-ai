@@ -8,6 +8,11 @@ lock=threading.Lock()
 model='qwen2.5-coder:3b'
 suffixes={'JavaScript':'js','TypeScript':'ts','Python':'py','C':'c','C++':'cpp','C#':'cs','Java':'java','Go':'go','PHP':'php'}
 instructions={
+ 'chat':'Act as a concise coding tutor. Answer the latest question using the current project and recent turns. Explain reasoning with concrete examples. Ask for missing requirements when needed.',
+ 'translate':'Translate the complete entry file to the specified target language. Use idiomatic standard libraries. Preserve input, output, interfaces and edge cases. Return one fenced code block followed by porting notes and unsupported dependencies.',
+ 'document':'Return the complete entry file with idiomatic documentation and useful comments. Preserve behavior. Describe parameters, return values, exceptions and assumptions. Use one fenced code block.',
+ 'tests':'Generate a standalone unit test file for the entry file. Include typical, edge and failure cases with concrete assertions. Prefer standard libraries. Include the filename, prerequisites and exact command. Explain any required refactoring.',
+ 'review':'Review all supplied files as one project, including cross-file dependencies. List the files examined. Rank findings by impact, give file and line references, failure scenarios, suggested corrections and regression checks. Note limits and avoid inventing files.',
  'optimize':('Optimize only the entry file. Preserve its language, public interfaces, dependencies, '
              'input format, output and edge cases. Consider the user goal. Return the entire entry file '
              'in exactly one fenced code block. No omitted helpers. Explain the bottleneck, '
@@ -92,6 +97,20 @@ def ai(job):
     task=instructions[job['action']]
     payload={k:job.get(k) for k in ('language','question')}
     if job['action']!='solve':payload.update(entry=job['entry'],files=job['files'])
+    if job['action']=='chat':
+        if not payload['question'].strip():raise ValueError('Enter a question for the assistant.')
+        turns=job.get('history',[])
+        if not isinstance(turns,list):raise ValueError('Invalid chat history.')
+        payload['recent']=[{'question':str(t.get('question',''))[:300],'answer':str(t.get('answer',''))[:600]}
+                           for t in turns[-3:] if isinstance(t,dict)]
+        while payload['recent'] and len(json.dumps(payload,ensure_ascii=False))>5500:
+            payload['recent'].pop(0)
+    if job['action']=='translate':
+        target=job.get('target')
+        if target not in suffixes or target==job['language']:
+            raise ValueError('Choose a different target language.')
+        payload['target']=target
+        task+=' Target language: '+target+'.'
     prompt=json.dumps(payload,ensure_ascii=False)
     if len(prompt)>5500:raise ValueError('Shorten the AI request to 5,500 characters including project data.')
     check = job['language']=='Python' and job['action'] in ('debug','solve','optimize')
