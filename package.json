@@ -2,7 +2,7 @@
   "name": "codeguard-workspace",
   "private": true,
   "scripts": {
-    "build": "tsc --noEmit && esbuild ui.tsx --bundle --minify --outfile=frontend/review.js && esbuild format.mjs --bundle --minify --outfile=frontend/format.js && node build-runner.mjs && esbuild console-tools.mjs --bundle --minify --outfile=frontend/data-tools.js",
+    "build": "tsc --noEmit && esbuild ui.tsx --bundle --minify --outfile=frontend/review.js && esbuild format.mjs --bundle --minify --outfile=frontend/format.js && node build-runner.mjs && esbuild console-tools.mjs --bundle --minify --outfile=frontend/data-tools.js && esbuild cloud.mjs --bundle --minify --outfile=frontend/cloud.js",
     "test": "node review-tests.mjs",
     "test:runner": "node runner-tests.mjs",
     "start": "node dev.mjs",
@@ -30,6 +30,7 @@
     "@codemirror/theme-one-dark": "^6.1.3",
     "@codemirror/view": "^6.44.3",
     "@jitl/quickjs-wasmfile-release-sync": "^0.32.0",
+    "@neondatabase/neon-js": "0.9.0-beta",
     "chart.js": "^4.6.3",
     "codemirror": "^6.0.2",
     "JSCPP": "^2.0.9",
