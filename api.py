@@ -51,6 +51,16 @@ async def analyze(request: Request):
                 pass
             else:
                 issue["replacement"] = candidate
+        if n<len(lines) and re.fullmatch(r"\s*(?:if|elif|while)\s+[a-zA-Z_]\w*\s*=\s*(?:-?\d+|True|False)\s*:\s*",lines[n]):
+            candidate=lines[n].replace("=", "==",1)
+            lines[n]=candidate
+            try:
+                compile("\n".join(lines),"input.py","exec")
+            except (SyntaxError, ValueError, RecursionError, OverflowError):
+                pass
+            else:
+                issue.update(title="Assignment in a condition",replacement=candidate,
+                             hint="Use == to compare. If assignment was intended, move it before the condition.")
         if "replacement" not in issue:
             issue["hint"] = "Check the marked line and the line above for missing punctuation, indentation or unmatched brackets."
         return [issue]
