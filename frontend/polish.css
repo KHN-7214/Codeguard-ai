@@ -103,3 +103,8 @@ summary{cursor:pointer}
 #localLab #labConversation:empty{display:none}
 #localLab .labGrid>div{min-width:0}
 #localLab #labAssistant label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#cloudPanel{max-width:760px;overflow-wrap:anywhere}
+#cloudPanel label{display:block;font-weight:600;margin:14px 0}
+#cloudPanel input{display:block;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--text);padding:10px;margin-top:6px;width:min(100%,380px)}
+#cloudPanel .row{flex-wrap:wrap;margin:14px 0}
+#cloudStatus{color:var(--mint);margin-top:12px}
