@@ -1,4 +1,6 @@
 export const examples:Record<string,string>={
+ 'Quick sort':'9 3 5 8 2 1 7',
+ 'Heap sort':'4 1 7 3 8 5 2',
  'Bubble sort':'7 3 9 2 6 1',
  'Insertion sort':'8 4 5 1 3',
  'Selection sort':'6 8 2 7 3',
@@ -120,6 +122,38 @@ export function trace(mode:string,input:string,start=''){
    a.x=40+j*64;b.x=40+i*64
    step('Swap '+a.label+' and '+b.label+'.',a.id,b.id)
   }
+  function quick(lo:number,hi:number){
+   if(lo>=hi)return
+   step('Partition around the last value, '+val(hi)+'.',points[hi].id)
+   let left=lo
+   for(let k=lo;k<hi;k++){
+    if(!compare(k,hi)){
+     if(left!==k)swap(left,k)
+     left++
+    }
+   }
+   if(left!==hi)swap(left,hi)
+   quick(lo,left-1)
+   quick(left+1,hi)
+  }
+  function heap(root:number,end:number){
+   let child=root*2+1
+   while(child<end){
+    if(child+1<end&&compare(child+1,child))child++
+    if(!compare(child,root))return
+    swap(root,child)
+    root=child
+    child=root*2+1
+   }
+  }
+  if(mode==='Quick sort'){
+   step('Partition into smaller and larger groups, then repeat inside each group.')
+   quick(0,points.length-1)
+  }else if(mode==='Heap sort'){
+   step('Build a max heap. Move its largest value to the right and repair the heap.')
+   for(let i=Math.floor(points.length/2)-1;i>=0;i--)heap(i,points.length)
+   for(let i=points.length-1;i>0;i--){swap(0,i);heap(0,i)}
+  }else{
   step(mode==='Bubble sort'?'Move the largest remaining value to the right on each pass.':mode==='Insertion sort'?'Insert each value into the sorted prefix.':'Find the smallest remaining value and move it to the front.')
   for(let i=0;i<points.length-1;i++){
    if(mode==='Bubble sort'){
@@ -133,6 +167,7 @@ export function trace(mode:string,input:string,start=''){
     for(let j=i+1;j<points.length;j++)if(compare(k,j))k=j
     if(k!==i)swap(i,k)
    }
+  }
   }
   step('Sorted from smallest to largest.')
  }
