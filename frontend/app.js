@@ -156,7 +156,43 @@ function applyBatch(selected,source,version,compare=false){
 let sequence=0
 const endpoint=document.querySelector('meta[name=python-api]').content
 engine.textContent='Analyze code uses the local FastAPI server for Python. Other languages use browser rules. Analysis never runs code. JavaScript, TypeScript, Python, C and C++ run in a separate browser worker. C and C++ use the JSCPP educational subset. Python execution supports the Skulpt subset of Python 3.'
+const scoreBox=document.createElement('div')
+scoreBox.style.cssText='display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)'
+scoreBox.hidden=true
+document.getElementById('studio').querySelector('.intro').after(scoreBox)
+function showScore(state){
+ scoreBox.replaceChildren()
+ scoreBox.hidden=state!=='complete'
+ if(scoreBox.hidden)return
+ const errors=issues.filter(x=>x.type==='Error').length,warnings=issues.filter(x=>x.type==='Warning').length
+ const score=Math.max(0,100-15*errors-5*warnings)
+ const formula='Start at 100. Subtract 15 per detected error and 5 per warning, minimum 0. Info is unscored. This score cannot prove correctness.'
+ const report={language:lang.value,date:new Date().toISOString(),score,formula,errors,warnings,
+ findings:issues.map(x=>({line:x.n+1,severity:x.type,title:x.title,explanation:x.msg||'',tip:x.hint||''}))}
+ const label=document.createElement('strong'),details=document.createElement('details'),summary=document.createElement('summary')
+ label.textContent='Static check score · '+score+'/100'
+ summary.textContent='How scoring works'
+ summary.style.cursor='pointer'
+ details.style.flex='1 1 180px'
+ details.append(summary,formula)
+ scoreBox.append(label,details)
+ const text=['CodeGuard AI · '+report.language,report.date,label.textContent,formula,errors+' errors · '+warnings+' warnings',
+ ...report.findings.map(f=>['Line '+f.line+' · '+f.severity+' · '+f.title,f.explanation,f.tip].filter(Boolean).join('\n'))].join('\n\n')
+ for(const ext of ['txt','json']){
+  const b=document.createElement('button')
+  b.textContent='Report · '+ext.toUpperCase()
+  b.onclick=()=>{
+   const a=document.createElement('a')
+   a.href=URL.createObjectURL(new Blob([ext==='txt'?text:JSON.stringify(report,null,2)],{type:ext==='txt'?'text/plain':'application/json'}))
+   a.download='codeguard-'+report.language+'-report.'+ext
+   a.click()
+   setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+  }
+  scoreBox.append(b)
+ }
+}
 function display(state,message){
+ showScore(state)
  const python=lang.value==='Python'
  window.syncConsole?.(lang.value)
  formatBtn.hidden=!['JavaScript','TypeScript','JSON'].includes(lang.value)
