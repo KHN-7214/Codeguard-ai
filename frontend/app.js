@@ -381,7 +381,8 @@ previewFix.onclick=()=>{
  divisor.textContent=fixed?'b':'0'
  demoTitle.textContent=fixed?'Use the second argument':'Division by zero'
  demoText.textContent=fixed?'Also handle cases where b is zero.':'Line 2 · The divisor is always zero.'
- previewFix.textContent=fixed?'Reset':'See fix ↗'
+ previewFix.textContent=fixed?'Show original':'Show fix →'
+ document.getElementById('demoState').textContent=fixed?'After':'Before'
 }
 tryDemo.onclick=()=>{
  if(code.value && code.value!==example && !confirm('Replace the current editor contents with the example?'))return
@@ -411,12 +412,60 @@ document.addEventListener('keydown',e=>{
   if(action){e.preventDefault();action[2]()}
  }
 })
-quick.onclick=()=>palette.showModal()
+const commandSearch=document.getElementById('commandQuery')
+const commands=()=>Array.from(palette.querySelectorAll(':scope > button'))
+commandSearch.oninput=()=>{
+ const q=commandSearch.value.trim().toLowerCase()
+ for(const b of commands())b.hidden=!b.textContent.toLowerCase().includes(q)
+ document.getElementById('commandHint').textContent=commands().some(b=>!b.hidden)?'↑ ↓ to move · Enter to open · Esc to close':'No matches. Try a screen name.'
+}
+palette.addEventListener('keydown',e=>{
+ const items=commands().filter(b=>!b.hidden)
+ if(!items.length)return
+ if(e.key==='Enter'&&e.target===commandSearch){e.preventDefault();items[0].click()}
+ if(!['ArrowDown','ArrowUp'].includes(e.key))return
+ e.preventDefault()
+ const current=items.indexOf(document.activeElement)
+ const index=current<0?(e.key==='ArrowUp'?items.length-1:0):(current+(e.key==='ArrowDown'?1:-1)+items.length)%items.length
+ items[index].focus()
+})
+function showCommands(){
+ commandSearch.value=''
+ commandSearch.oninput()
+ palette.showModal()
+ commandSearch.focus()
+}
+quick.onclick=showCommands
+document.getElementById('openCommands').onclick=showCommands
+const focusMode=document.getElementById('focusEditor')
+const focusLayout=matchMedia('(min-width:951px)')
+function placeFocus(){
+ const parent=studio.querySelector(focusLayout.matches?'.intro .actions':'.workspaceMode')
+ parent.prepend(focusMode)
+}
+focusLayout.addEventListener('change',placeFocus)
+placeFocus()
+function focusEditorOnly(active){
+ studio.classList.toggle('editorOnly',active)
+ focusMode.textContent=active?'Show results':'Focus editor'
+ focusMode.setAttribute('aria-pressed',String(active))
+ window.dispatchEvent(new Event('resize'))
+}
+focusMode.onclick=()=>focusEditorOnly(!studio.classList.contains('editorOnly'))
+document.getElementById('jumpResults').onclick=()=>{
+ focusEditorOnly(false)
+ const results=document.getElementById('review')
+ results.focus({preventScroll:true})
+ results.scrollIntoView({block:'start'})
+}
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!studio.hidden&&studio.classList.contains('editorOnly')&&!document.querySelector('dialog[open]'))focusEditorOnly(false)
+})
 document.addEventListener('keydown',e=>{
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){
    e.preventDefault()
    if(palette.open)palette.close()
-   else if(!document.querySelector('dialog[open]'))palette.showModal()
+   else if(!document.querySelector('dialog[open]'))showCommands()
  }
 })
 function compactSidebar(value){
