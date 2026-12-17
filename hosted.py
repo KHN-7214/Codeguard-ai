@@ -23,6 +23,7 @@ async def edge_guard(request: Request,call_next):
             return JSONResponse({'detail':'Use the configured CodeGuard site.'},403)
     response=await call_next(request)
     response.headers['X-Content-Type-Options']='nosniff'
+    response.headers['Permissions-Policy']='camera=(), microphone=(), geolocation=()'
     response.headers['Referrer-Policy']='no-referrer'
     response.headers['Content-Security-Policy']="frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
     if request.url.path.startswith('/api/'):response.headers['Cache-Control']='no-store'
