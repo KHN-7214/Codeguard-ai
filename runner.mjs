@@ -9,6 +9,7 @@ globalThis.onmessage=async ({data:{source,input,language,channel}})=>{
   const cpp=language==='C'||language==='C++'
   let output='',expired=false,full=false
   const finish=(state,error='')=>postMessage({state,error,output})
+  if(language==="TypeScript"){try{source=(await import("./ts-worker.mjs")).transpile(source)}catch(e){return finish("Error",e.message)}}
   if(cpp){
     try{source=prepareNative(source,language,input)}
     catch(error){return finish('Error',error.message)}

@@ -92,3 +92,18 @@ Open #visualizer and choose one of ten built-in examples. Edit the data, then us
 - Enter an undirected graph as A-B:4, A-C:2, B-D. Use up to 10 nodes and 14 edges. BFS and DFS visit reachable nodes in input neighbor order, ignoring weights.
 
 Run `node visual-tests.mjs` with Node 24 to check algorithm traces.
+
+## Project Lab (optional, local development only)
+
+The standard workspace also runs single-file TypeScript through TypeScript transpilation and QuickJS. Use readline() for input there. That mode catches syntax errors without type checking or module imports.
+
+For multi-file execution and local AI use Node 24, Python 3.12, Docker Desktop in Linux container mode and Ollama. Start both desktop services. Expect a multi-gigabyte download. No cloud credentials are needed.
+
+1. Run `npm.cmd run lab:setup` from the project folder. It runs standard checks, builds codeguard-lab:1, downloads qwen2.5-coder:3b and runs real smoke tests in nine languages, a Python trace and three AI requests. It does not launch CodeGuard. A model response check does not verify answer correctness.
+2. When ready, run `npm.cmd run lab` and open http://127.0.0.1:8000/#workspace. Normal startup leaves the local tools API disabled. Never expose this development server publicly. Run only trusted programs.
+3. Select a language and open Project Lab. It copies the editor once. Add files, select an entry file and enter standard input. Run project uses full toolchains and standard input, unlike the browser console. Use Node standard input APIs for JavaScript and TypeScript in the lab. Use Main.java for public class Main. C and C++ compile all corresponding source files, Go runs all Go files, and C# builds one .NET 8 project. Only flat files and installed libraries are supported. JSON is data.
+4. Download project before refreshing. The Lab keeps a separate in-memory copy of up to 16 files, with a 128 KB request limit. Open project restores the saved JSON. The runner has no network or host file mounts, a 45 second timeout including compilation, a 768 MiB memory cap and a 64 KiB normal output preview. Resource limits can prevent larger projects from running.
+5. Trace Python replays the first 200 entry-file line events with selected locals before each line. It runs the program first. It does not pause execution or support other languages.
+6. Debug with AI and Estimate complexity send project files and your question to local Ollama. Solve problem uses the question and selected language. Input is limited to 5,500 characters of serialized model context. Do not include secrets. Answers are advisory and never applied automatically. Complexity is an estimate, not a benchmark.
+
+For repeated checks after setup use `.\.venv\Scripts\python.exe lab_checks.py --live` in PowerShell. If setup fails, verify `docker info` and `ollama list` then rerun setup. Standard workspace features can still be used independently.

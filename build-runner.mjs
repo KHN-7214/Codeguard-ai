@@ -15,6 +15,6 @@ const cpp=await build({
 await build({
   entryPoints:['runner.mjs'],outfile:'frontend/runner.js',bundle:true,minify:true,
   target:'es2020',format:'esm',loader:{'.wasm':'binary'},
-  define:{CPP_CORE:JSON.stringify(cpp.outputFiles[0].text),PY_CORE:JSON.stringify(read('dist/skulpt.min.js')),PY_LIB:JSON.stringify(read('dist/skulpt-stdlib.js'))},
+  define:{process:'undefined',CPP_CORE:JSON.stringify(cpp.outputFiles[0].text),PY_CORE:JSON.stringify(read('dist/skulpt.min.js')),PY_LIB:JSON.stringify(read('dist/skulpt-stdlib.js'))},
   banner:{js:'/* JSCPP license\n'+readFileSync('node_modules/JSCPP/LICENSE','utf8')+'\n*/\n/* Skulpt license\n'+read('LICENSE').replaceAll('*/','* /')+'\n*/'}
 })

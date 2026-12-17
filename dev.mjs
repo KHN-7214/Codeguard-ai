@@ -6,7 +6,8 @@ import {fileURLToPath} from 'node:url'
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 const win=process.platform==='win32'
 const args=process.argv.slice(2)
-const check=args.includes('--check')
+const setup=args.includes('--setup-lab')
+const check=args.includes('--check')||setup
 const update=args.includes('--update')
 const force=args.includes('--repair')
 function run(program,...params){
@@ -55,8 +56,17 @@ if(check){
  npm('test')
  npm('run','test:runner')
  run(process.execPath,'--experimental-strip-types','visual-tests.mjs')
+ run(python,'lab_checks.py')
+ if(setup){
+  run('docker','info','--format','{{.OSType}}')
+  run('ollama','list')
+  run('docker','build','-f','Dockerfile.lab','-t','codeguard-lab:1','.')
+  run('ollama','pull','qwen2.5-coder:3b')
+  run(python,'lab_checks.py','--live')
+ }
  console.log('CodeGuard checks complete.')
 }else{
+ if(args.includes('--lab'))process.env.CODEGUARD_LAB='1'
  console.log('Open http://127.0.0.1:8000/ when the server starts. Press Ctrl+C to stop.')
  run(python,'-m','uvicorn','api:app','--host','127.0.0.1','--port','8000')
 }

@@ -155,7 +155,7 @@ function applyBatch(selected,source,version,compare=false){
 }
 let sequence=0
 const endpoint=document.querySelector('meta[name=python-api]').content
-engine.textContent='Analyze code uses the local FastAPI server for Python. Other languages use browser rules. Analysis never runs code. JavaScript, Python, C and C++ run in a separate browser worker. C and C++ use the JSCPP educational subset. Python execution supports the Skulpt subset of Python 3.'
+engine.textContent='Analyze code uses the local FastAPI server for Python. Other languages use browser rules. Analysis never runs code. JavaScript, TypeScript, Python, C and C++ run in a separate browser worker. C and C++ use the JSCPP educational subset. Python execution supports the Skulpt subset of Python 3.'
 function display(state,message){
  const python=lang.value==='Python'
  window.syncConsole?.(lang.value)

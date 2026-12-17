@@ -1,0 +1,13 @@
+#localLab{width:min(1180px,96vw);max-height:94vh;padding:22px;overflow:auto}
+#localLab h2{margin:0 auto 0 0}
+#localLab .labRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+#localLab p{margin:8px 0 14px;line-height:1.5}
+#localLab label{color:var(--mut);font-weight:600}
+#localLab textarea,#localLab pre{display:block;position:static;inset:auto;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:9px;width:100%;padding:14px;margin:6px 0 12px;overflow:auto;font:14px/1.55 monospace;white-space:pre-wrap;overflow-wrap:anywhere;resize:vertical;pointer-events:auto;caret-color:var(--text);height:92px}
+#localLab #labCode{height:38vh;white-space:pre;tab-size:4}
+#localLab pre{height:auto;min-height:85px;max-height:42vh;user-select:text}
+#localLab #labStatus{color:var(--mint)}
+#localLab select{max-width:190px}
+.labGrid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.labGrid>div{min-width:0}
+@media(max-width:800px){.labGrid{grid-template-columns:1fr}}

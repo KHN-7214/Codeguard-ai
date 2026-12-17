@@ -8,7 +8,9 @@
     "start": "node dev.mjs",
     "update:start": "node dev.mjs --update",
     "check": "node dev.mjs --check",
-    "repair": "node dev.mjs --repair"
+    "repair": "node dev.mjs --repair",
+    "lab": "node dev.mjs --lab",
+    "lab:setup": "node dev.mjs --setup-lab"
   },
   "dependencies": {
     "@babel/parser": "^7.29.20",

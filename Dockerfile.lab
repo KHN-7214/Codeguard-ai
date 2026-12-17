@@ -1,0 +1,7 @@
+FROM mcr.microsoft.com/dotnet/sdk:8.0-bookworm-slim
+ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
+RUN apt-get update && apt-get install -y --no-install-recommends python3 gcc g++ libc6-dev default-jdk-headless golang-go php-cli nodejs npm && npm install -g typescript@5.9.3 && rm -rf /var/lib/apt/lists/*
+COPY lab_guest.py /opt/lab_guest.py
+WORKDIR /work
+USER 65534:65534
+ENTRYPOINT ["python3","-I","/opt/lab_guest.py"]

@@ -14,6 +14,8 @@ export function run(source,input='',language='JavaScript'){
   })
 }
 if(isMainThread){
+  assert.equal((await run("const n:number=Number(readline()); console.log(n*2)","7","TypeScript")).output,"14\n")
+  assert.match((await run("let x: = 3","","TypeScript")).error,/Line 1/)
   const py=await run('a=int(input())\nb=int(input())\nprint(a+b)','8\n12','Python')
   assert.deepEqual(py,{output:'20\n',error:'',state:'Finished'})
   const result=await run('console.log(Number(prompt())+Number(readline()))','8\n12')
@@ -29,6 +31,8 @@ if(isMainThread){
   console.log('Runner checks passed')
 }
 if(isMainThread){
+  assert.equal((await run("const n:number=Number(readline()); console.log(n*2)","7","TypeScript")).output,"14\n")
+  assert.match((await run("let x: = 3","","TypeScript")).error,/Line 1/)
   const {dataset,series}=await import('./data.mjs')
   const csv=await run('print("Day,Sales")\nfor i in range(1, 5):\n    print(str(i) + "," + str(i*i))','','Python')
   assert.equal(csv.state,'Finished')
@@ -46,6 +50,8 @@ if(isMainThread){
   console.log('Python, data and larger limits passed')
 }
 if(isMainThread){
+  assert.equal((await run("const n:number=Number(readline()); console.log(n*2)","7","TypeScript")).output,"14\n")
+  assert.match((await run("let x: = 3","","TypeScript")).error,/Line 1/)
   const c='#include <stdio.h>\nint main(void){int x,y;scanf("%d %d",&x,&y);printf("Sum = %d\\n",x+y);return 0;}'
   const cpp='#include <iostream>\nint main(){int a,b; std::cin >> a >> b; std::cout << a*b << std::endl;}'
   assert.equal((await run(c,'10 20','C')).output,'Sum = 30\n')
@@ -80,6 +86,8 @@ async function interactive(language,source,answers){
   }finally{await worker.terminate()}
 }
 if(isMainThread){
+  assert.equal((await run("const n:number=Number(readline()); console.log(n*2)","7","TypeScript")).output,"14\n")
+  assert.match((await run("let x: = 3","","TypeScript")).error,/Line 1/)
   assert.equal((await interactive('Python','a=int(input())\nb=int(input())\nprint(a+b)',['3','5'])).output,'8\n')
   assert.equal((await interactive('JavaScript','console.log(prompt(),readline())',['Hello','Harsha'])).output,'Hello Harsha\n')
   assert.equal((await interactive('JavaScript','console.log(readline()===null)',[])).output,'true\n')

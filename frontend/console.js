@@ -44,7 +44,7 @@
     if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!worker){e.preventDefault();button.click()}
   }
   const isNative=()=>active==='C'||active==='C++'
-  const supported=['Python','JavaScript','C','C++']
+  const supported=['TypeScript','Python','JavaScript','C','C++']
   const runLabel=()=>'▶ Run '+(active==='JavaScript'?'JS':active)
   const examples={
     C:String.raw`#include <stdio.h>
