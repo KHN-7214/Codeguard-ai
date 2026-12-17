@@ -23,7 +23,7 @@
   button.onclick=handler
   return button
  }
- const validName=n=>/^[A-Za-z_]\w{0,48}\.(js|ts|py|c|cpp|h|hpp|cs|java|go|php|txt|json)$/.test(n)
+ const validName=n=>/^(?:[A-Za-z_]\w{0,48}\/){0,4}[A-Za-z_]\w{0,48}\.(js|ts|py|c|cpp|h|hpp|cs|java|go|php|txt|json)$/.test(n)
  function rename(){
   const old=current
   const name=prompt('Rename file, including extension. Update references manually.',old)?.trim()
@@ -39,11 +39,12 @@
  }
  function duplicate(){
   if(Object.keys(files).length>=16)return note('Maximum 16 files.')
-  const [base,ext]=current.split('.')
+  const folder=current.slice(0,current.lastIndexOf('/')+1)
+  const [base,ext]=current.slice(folder.length).split('.')
   let next
   for(let i=1;!next;i++){
    const tail='_copy'+(i===1?'':i)
-   const candidate=base.slice(0,49-tail.length)+tail+'.'+ext
+   const candidate=folder+base.slice(0,49-tail.length)+tail+'.'+ext
    if(!Object.hasOwn(files,candidate))next=candidate
   }
   const name=prompt('Duplicate '+current+' as',next)?.trim()
@@ -250,6 +251,64 @@ print(dp[-1][-1])`)
  filters.className='labRow'
  filters.innerHTML='<input type="search" aria-label="Find an algorithm" placeholder="Search algorithms" style="max-width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text)"><select aria-label="Difficulty"><option>All levels</option><option>Easy</option><option>Medium</option><option>Hard</option></select>'
  const [search,level]=filters.children
+ choice.add(new Option('Python · Challenges','challenge'))
+ const topic=document.createElement('select')
+ topic.setAttribute('aria-label','Topic')
+ topic.add(new Option('All topics',''))
+ for(const name of new Set(lessons.map(x=>x.topic)))topic.add(new Option(name,name))
+ filters.append(topic)
+ topic.onchange=populate
+ const goals=[
+ 'Print the largest sum of a nonempty contiguous subarray. Input is one line of integers.',
+ 'Print YES if a word reads the same backwards ignoring case, otherwise NO.',
+ 'Read a sorted list of distinct integers and a target on the next line. Print the zero-based index or -1.',
+ 'Sort a line of integers in ascending order. Print them separated by spaces.',
+ 'Read two integers and print their nonnegative greatest common divisor.',
+ 'Read space-separated values. Build and reverse a linked list. Print the reversed values on one line.',
+ 'Print YES for balanced (), [] and {} or NO otherwise. Ignore other characters.',
+ 'Read names and minus signs separated by spaces. Each minus serves the oldest waiting name. Print one name per service or EMPTY.',
+ 'Read a complete binary tree in level order. Print its inorder traversal on one line.',
+ 'Read n m start goal, then m undirected edges. Vertices start at zero. Print the shortest hop count or -1.',
+ 'Read coin values, then a target on line two. Print the minimum number of coins with unlimited reuse or -1.',
+ 'Read two strings on separate lines. Print the length of their longest common subsequence.'
+ ]
+ const extra=[
+ ['-1 4 -2 7 -9','9'],['Rotor','YES'],['-3 0 4 9\n9','3'],['8 0 -2 8','-2 0 8 8'],
+ ['81 27','27'],['x 8 y','y 8 x'],['(x[y])','YES'],['- X - -','EMPTY\nX\nEMPTY'],
+ ['a b c d','d b a c'],['4 4 0 3\n0 1\n1 2\n2 3\n0 3','1'],['2 5\n11','4'],['banana\nananas','5']
+ ]
+ let challenge=-1
+ const progressKey='cg.practice.v1'
+ let records=readList(progressKey).filter(r=>r&&Number.isInteger(r.id)&&lessons[r.id]&&Number.isInteger(r.attempts))
+ const stats=document.createElement('details')
+ stats.id='practiceStats'
+ panel.after(stats)
+ let localOnly=temporary
+ function progress(){
+  const heading=document.createElement('summary')
+  const passed=records.filter(r=>r.best===4).length
+  const attempts=records.reduce((n,r)=>n+r.attempts,0)
+  const wins=records.reduce((n,r)=>n+r.wins,0)
+  heading.style.cssText='cursor:pointer;margin-bottom:10px;color:var(--mint)'
+  heading.textContent='Practice · '+passed+'/'+lessons.length+' solved · '+attempts+' submissions'
+  const lines=lessons.map((item,id)=>{
+   const r=records.find(row=>row.id===id)
+   return (r?r.best+'/4 · '+r.attempts+' tries':'New')+' · '+item.title
+  })
+  const body=document.createElement('pre')
+  body.textContent=(localOnly?'Session only':'Saved in this browser')+' · '+(attempts?Math.round(wins/attempts*100)+'% passed':'No submissions yet')+'\n\n'+lines.join('\n')
+  stats.replaceChildren(heading,body)
+ }
+ function record(id,score){
+  let r=records.find(item=>item.id===id)
+  if(!r){r={id,attempts:0,best:0,wins:0};records.push(r)}
+  r.attempts++
+  r.best=Math.max(r.best,score)
+  if(score===4)r.wins++
+  try{saveSetting(progressKey,JSON.stringify(records))}catch{localOnly=true}
+  progress()
+ }
+ progress()
  panel.insertBefore(filters,row)
  const description=document.createElement('p')
  panel.append(description)
@@ -258,21 +317,22 @@ print(dp[-1][-1])`)
   description.textContent=filters.hidden?'':kind.selectedIndex<0?'No matches. Clear search or change difficulty.':item.topic+' · '+item.level+' · '+item.title
  }
  function populate(){
-  const advanced=choice.value==='practice'
+  const advanced=['practice','challenge'].includes(choice.value)
   filters.hidden=!advanced
   kind.replaceChildren()
   if(advanced){
    lessons.forEach(({title,topic,level:d},i)=>{
-    if((level.value==='All levels'||level.value===d)&&(title+' '+topic).toLowerCase().includes(search.value.toLowerCase().trim()))kind.add(new Option(title,i))
+    if((!topic.value||topic.value===lessons[i].topic)&&(level.value==='All levels'||level.value===d)&&(title+' '+topic).toLowerCase().includes(search.value.toLowerCase().trim()))kind.add(new Option(title,i))
    })
   }else samples.forEach(([title],i)=>kind.add(new Option(title,i)))
   describe()
+  use.textContent=choice.value==='challenge'?'Start challenge':'Try example'
   use.disabled=kind.selectedIndex<0||back.disabled
  }
  choice.onchange=populate
  search.oninput=level.onchange=populate
  kind.onchange=describe
- panel.querySelector('summary').textContent='Code templates & algorithms'
+ panel.querySelector('summary').textContent='Templates, algorithms & challenges'
  const cases=document.createElement('div')
  cases.className='labRow'
  cases.hidden=true
@@ -285,11 +345,12 @@ print(dp[-1][-1])`)
   const lines=[]
   verify.disabled=use.disabled=back.disabled=true
   actions.forEach(b=>b.disabled=true)
-  el('labSteps').hidden=true
+  pause();el('labSteps').hidden=true
   out.textContent=''
   try{
-   for(const [stdin,expected] of activeLesson.tests){
-    note('Checking case '+(lines.length+1)+' of 3…')
+   const tests=challenge>=0?[...activeLesson.tests,extra[challenge]]:activeLesson.tests
+   for(const [stdin,expected] of tests){
+    note('Checking case '+(lines.length+1)+' of '+tests.length+'…')
     const res=await fetch('/api/lab',{method:'POST',headers:{'Content-Type':'application/json','X-CodeGuard':'local'},body:JSON.stringify({...job,input:stdin})})
     const data=await res.json()
     if(!res.ok)throw Error(data.detail)
@@ -298,7 +359,9 @@ print(dp[-1][-1])`)
     lines.push((ok?'PASS':'FAIL')+' · Case '+(lines.length+1)+'\nInput: '+stdin+'\nExpected: '+expected+'\nActual: '+(data.error||actual||'(empty)'))
     out.textContent=lines.join('\n\n')
    }
-   note(lines.filter(s=>s.startsWith('PASS')).length+'/3 passed · '+job.entry+' at start of check')
+   const passed=lines.filter(s=>s.startsWith('PASS')).length
+   if(challenge>=0)record(challenge,passed)
+   note(passed+'/'+tests.length+' passed · '+job.entry+' at start of check')
   }catch(e){note(e.message)}
   finally{verify.disabled=back.disabled=false;use.disabled=kind.selectedIndex<0;actions.forEach(b=>b.disabled=false)}
  })
@@ -308,7 +371,7 @@ print(dp[-1][-1])`)
   positions.clear()
   current=''
   out.textContent=''
-  el('labSteps').hidden=true
+  pause();el('labSteps').hidden=true
  }
  function snapshot(){return JSON.stringify([files,input.value,question.value])}
  function mayLeave(){
@@ -337,11 +400,12 @@ print(dp[-1][-1])`)
    original={files,current,entry:entry.value,input:input.value,question:question.value,order:sort.value}
   }
   const i=+kind.value
-  activeLesson=choice.value==='practice'?lessons[i]:null
+  challenge=choice.value==='challenge'?i:-1
+  activeLesson=challenge>=0||choice.value==='practice'?lessons[i]:null
   const l=activeLesson?'Python':choice.value
   const name=(l==='Java'?'Main':'main')+'.'+suffix[l]
   resetView()
-  files={[name]:activeLesson?activeLesson.code:templateCode(l,i)}
+  files={[name]:challenge>=0?'# '+activeLesson.title+'\n# Read standard input and print your answer.\n':activeLesson?activeLesson.code:templateCode(l,i)}
   input.value=activeLesson?activeLesson.tests[0][0]:samples[i][1]
   question.value=''
   baseline=snapshot()
@@ -359,8 +423,12 @@ print(dp[-1][-1])`)
     if(clean)baseline=snapshot()
     preview.textContent=item.title+' · '+item.level+'\n'+item.why+'\n'+item.cost+'\n\nCase '+(index+1)+' · Expected output\n'+expected
    }
-   cases.replaceChildren(...item.tests.map((_,k)=>action('case'+k,'Case '+(k+1),()=>loadCase(k))),verify)
-   loadCase(0)
+   verify.textContent=challenge>=0?'Submit · 4 cases':'Check 3 cases'
+   if(challenge>=0){
+    cases.replaceChildren(verify)
+    preview.textContent=item.title+' · '+item.level+'\n'+goals[challenge]+'\nSample input\n'+item.tests[0][0]+'\nExpected output\n'+item.tests[0][1]
+   }else cases.replaceChildren(...item.tests.map((_,k)=>action('case'+k,'Case '+(k+1),()=>loadCase(k))),verify)
+   if(challenge<0)loadCase(0)
   }else preview.textContent=l+' · '+samples[i][0]+'\nSample input: '+(input.value||'None')+'\nExpected output:\n'+samples[i][2]
   note('Choose Run project to test this example.')
  })
@@ -394,7 +462,7 @@ print(dp[-1][-1])`)
  }
  function validateProject(p){
   const names=Object.keys(p.files)
-  if(!names.length||names.length>16||names.some(n=>!/^([A-Za-z_]\w{0,48})\.(js|ts|py|c|cpp|h|hpp|cs|java|go|php|txt|json)$/.test(n)||typeof p.files[n]!=='string'))throw Error()
+  if(!names.length||names.length>16||names.some(n=>!validName(n)||typeof p.files[n]!=='string'))throw Error()
   return names
  }
  entry.onchange=()=>{clearComparison();save()}
@@ -475,6 +543,64 @@ print(dp[-1][-1])`)
   delete files[current]
   draw(Object.keys(files)[0],entry.value)
  }
+ const archive=async(body,type)=>{
+  const res=await fetch('/api/project-zip',{method:'POST',headers:{'Content-Type':type},body})
+  if(!res.ok)throw Error((await res.json()).detail)
+  return res
+ }
+ const zip=action('zipExport','Download ZIP',async()=>{
+  try{
+   const res=await archive(JSON.stringify({files,entry:entry.value}),'application/json')
+   const a=document.createElement('a')
+   a.href=URL.createObjectURL(await res.blob());a.download='codeguard.zip';a.click()
+   setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+  }catch(e){note(e.message)}
+ })
+ el('labSave').after(zip)
+ el('labLoad').accept='.json,.zip'
+ const historyKey='cg.lab.history.v1'
+ let versions=[]
+ try{versions=JSON.parse(sessionStorage.getItem(historyKey)||'[]');if(!Array.isArray(versions))versions=[]}catch{}
+ const savedVersions=document.createElement('select')
+ savedVersions.setAttribute('aria-label','Project versions')
+ function listVersions(){
+  savedVersions.replaceChildren(new Option('Saved versions',''),...versions.map((v,i)=>new Option(v.label,String(i))))
+ }
+ listVersions()
+ function checkpoint(){
+  if(original){note('Download temporary examples instead.');return false}
+  const v={label:current+' · '+new Date().toLocaleString(),files:{...files},entry:entry.value,current}
+  const next=[v,...versions].slice(0,10)
+  try{sessionStorage.setItem(historyKey,JSON.stringify(next))}
+  catch{note('Storage full or unavailable. Download your project.');return false}
+  versions=next;listVersions();note('Version saved for this browser tab.');return true
+ }
+ const restore=action('restoreVersion','Restore',()=>{
+  const v=versions[savedVersions.value]
+  if(!v||original)return note('Choose a version in your original project.')
+  if(!confirm('Restore all files from this version? The current project will be saved first.'))return
+  if(!checkpoint())return
+  resetView();files={...v.files};draw(v.current,v.entry);note('Version restored.')
+ })
+ const versionsRow=document.createElement('div')
+ versionsRow.className='labRow'
+ versionsRow.append(action('saveVersion','Save version',checkpoint),savedVersions,restore)
+ tools.after(versionsRow)
+ tools.append(action('labFolder','+ Folder / file',()=>{
+  const name=prompt('Create a folder with its first file. Example: src/helper.py','src/helper.py')
+  if(name&&name.includes('/'))add(name.trim(),'')
+  else if(name)note('Separate folder and filename with /.')
+ }),action('labMove','Move folder',()=>{
+  if(!current.includes('/'))return note('Select a file inside a folder first.')
+  const old=current.slice(0,current.lastIndexOf('/'))
+  const next=prompt('Move all files in '+old+' to this folder. Leave empty for root.',old)
+  if(next===null||next===old)return
+  const move=n=>n.startsWith(old+'/')?(next?next+'/':'')+n.slice(old.length+1):n
+  const pairs=Object.entries(files).map(([n,v])=>[move(n),v])
+  if(pairs.some(([n])=>!validName(n))||new Set(pairs.map(([n])=>n)).size!==pairs.length)return note('Invalid or conflicting paths.')
+  files=Object.fromEntries(pairs);positions.clear();draw(move(current),move(entry.value))
+  note('Moved folder. Check imports and references.')
+ }))
  el('labSave').onclick=()=>{
   const a=document.createElement('a')
   a.href=URL.createObjectURL(new Blob([JSON.stringify({files,entry:entry.value},null,2)],{type:'application/json'}))
@@ -485,26 +611,65 @@ print(dp[-1][-1])`)
   if(!file)return
   try{
    if(file.size>500000)throw Error()
-   const p=JSON.parse(await file.text()),names=validateProject(p)
+   const p=file.name.toLowerCase().endsWith('.zip')?await (await archive(file,'application/zip')).json():JSON.parse(await file.text()),names=validateProject(p)
    if(!confirm('Replace the current Lab project with this saved copy?'))return
-   positions.clear();current='';files=p.files;draw(names[0],p.entry);note('Project loaded.')
+   resetView();files=p.files;draw(names[0],p.entry);note('Project loaded.')
   }catch{note('Could not read this project file.')}
+ }
+ const controls=el('labPrev').parentElement
+ const stops=document.createElement('input')
+ stops.placeholder='Break lines: 3, 8'
+ stops.setAttribute('aria-label','Breakpoint line numbers')
+ stops.style.cssText='width:145px;padding:9px;border-radius:8px;color:var(--text);background:var(--bg);border:1px solid var(--line)'
+ let replayTimer=null
+ function pause(){
+  clearInterval(replayTimer);replayTimer=null;play.textContent='Play'
+ }
+ const play=action('playTrace','Play',()=>{
+  if(replayTimer)return pause()
+  if(step===frames.length-1){step=0;show()}
+  play.textContent='Pause'
+  replayTimer=setInterval(()=>{
+   if(step<frames.length-1){step++;show()}
+   if(step===frames.length-1||stops.value.split(/[, ]+/).map(Number).includes(frames[step].line))pause()
+  },700)
+ })
+ controls.append(play,stops,action('nextStop','Next break',()=>{
+  pause()
+  const lines=stops.value.split(/[, ]+/).map(Number)
+  const dest=frames.findIndex((f,i)=>i>step&&lines.includes(f.line))
+  step=dest<0?frames.length-1:dest
+  show()
+ }))
+ dialog.addEventListener('close',pause)
+ function hint(message){
+  const rules=[
+   [/ZeroDivisionError|division by zero/i,'The divisor is zero. Check it before dividing and handle zero explicitly.'],
+   [/IndexError|out of bounds/i,'Check the index against the collection length. The last index is length minus one.'],
+   [/NameError|is not defined|cannot find symbol/i,'Check spelling, imports and whether the name is defined in this scope.'],
+   [/TypeError|invalid literal|ValueError/i,'Inspect the input and variable types. Convert and validate values before this operation.'],
+   [/SyntaxError|unexpected token/i,'Check the reported line and the previous one for missing delimiters or punctuation.'],
+   [/RecursionError|maximum call stack/i,'Check that each recursive call moves toward a reachable base case.'],
+   [/EOFError/i,'Add enough lines to Program input for every input request.'],
+   [/ModuleNotFoundError|cannot find module/i,'Check the file path and import name. The runner has no network access.']
+  ]
+  return rules.find(([pattern])=>pattern.test(message))?.[1]||''
  }
  function show(){
   const f=frames[step]
   el('labPrev').disabled=!step
   el('labNext').disabled=step>=frames.length-1
-  el('labFrame').textContent='Step '+(step+1)+' / '+frames.length+' · Before line '+f.line+' · '+f.function+'\n'+(traceSource[f.line-1]||'')+'\n'+JSON.stringify(f.values,null,2)
+  el('labFrame').textContent='Step '+(step+1)+' / '+frames.length+' · Before line '+f.line+' · '+f.function+'\n'+(traceSource[f.line-1]||'')+'\n\nCall stack · '+(f.stack||[f.function]).join(' → ')+'\n'+(f.memory||'')+'\n\nLocals\n'+JSON.stringify(f.values,null,2)
  }
- el('labPrev').onclick=()=>{step--;show()}
- el('labNext').onclick=()=>{step++;show()}
+ el('labPrev').onclick=()=>{pause();step--;show()}
+ el('labNext').onclick=()=>{pause();step++;show()}
  const optimize=document.createElement('button')
  optimize.dataset.lab='optimize'
  optimize.textContent='Optimize with AI'
  dialog.querySelector('[data-lab=cost]').after(optimize)
  const comparison=document.createElement('div')
  out.before(comparison)
- function clearComparison(){comparison.replaceChildren()}
+ function clearComparison(){comparison.replaceChildren();pause();el('labSteps').hidden=true}
  function showComparison(job,answer){
   const blocks=[...answer.matchAll(/^```[^\n]*\n([\s\S]*?)^```[ \t]*\r?$/gm)]
   if(blocks.length!==1||!blocks[0][1].trim()||answer.includes('[Answer limit reached]')){
@@ -567,7 +732,7 @@ print(dp[-1][-1])`)
   const action=btn.dataset.lab
   const job={action,language:language(entry.value),files:{...files},entry:entry.value,input:el('labInput').value,question:el('labQuestion').value}
   traceSource=files[entry.value].split('\n')
-  el('labSteps').hidden=true
+  pause();el('labSteps').hidden=true
   out.textContent=''
   note('Processing '+entry.value+'…')
   verify.disabled=use.disabled=back.disabled=true
@@ -577,7 +742,7 @@ print(dp[-1][-1])`)
    const data=await res.json()
    if(!res.ok)throw Error(data.detail)
    note(job.entry+' · '+btn.textContent+' · '+data.ms+' ms including startup'+(data.error?' · Stopped':' · Finished'))
-   out.textContent=[data.output,data.error].filter(Boolean).join('\n')||'No output'
+   out.textContent=[data.output,data.error,data.error&&hint(data.output+' '+data.error)].filter(Boolean).join('\n')||'No output'
    if(action==='optimize'&&!data.error)showComparison(job,data.output)
    if(action==='trace'&&data.frames?.length){
     frames=data.frames;step=0;el('labSteps').hidden=false;show()
