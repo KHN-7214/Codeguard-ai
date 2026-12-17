@@ -23,10 +23,22 @@ const snippets: Record<string,string[]> = {
  PHP:['function ${name}() {\n\t${}\n}']
 }
 for(const name of ['C','C++','Java','C#'])snippets[name]=['for (int ${i} = 0; ${i} < ${n}; ${i}++) {\n\t${}\n}', 'if (${condition}) {\n\t${}\n}']
+const patterns:Record<string,string[]>={
+ Python:['try:\n\t${pass}\nexcept ${ValueError} as exc:\n\tprint(exc)','with open(${path}) as f:\n\t${data} = f.read()'],
+ JavaScript:['const ${name} = (${value}) => ${value}', 'async function ${load}() {\n\t${}\n}'],
+ TypeScript:['interface ${Model} {\n\t${id}: number\n}'],
+ Java:['public static void main(String[] args) {\n\t${}\n}'],
+ 'C++':['for (const auto& ${item} : ${items}) {\n\t${}\n}'],
+ C:['printf("${%d}\\n", ${value});'],
+ 'C#':['foreach (var ${item} in ${items}) {\n\t${}\n}'],
+ Go:['if err != nil {\n\treturn err\n}'],
+ PHP:['foreach ($items as $item) {\n\t${}\n}']
+}
+for(const [key,items] of Object.entries(patterns))snippets[key].push(...items)
 function templates(mode:string,ctx:CompletionContext){
  const word=ctx.matchBefore(/\w*/)
  if(!word||(!ctx.explicit&&word.from===word.to))return null
- const options=(snippets[mode]||[]).map(body=>snippetCompletion(body,{label:body.split(' ')[0]+' block',type:'snippet',boost:3}))
+ const options=(snippets[mode]||[]).map(body=>snippetCompletion(body,{label:body.split(/[ (:]/)[0]+' block',detail:mode,info:body.replace(/\$\{([^}]*)\}/g,'$1'),type:'snippet',boost:3}))
  return {from:word.from,options}
 }
 
