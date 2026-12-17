@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: codeguard-web
+    runtime: python
+    region: singapore
+    plan: free
+    branch: phase-2/review-panel
+    autoDeployTrigger: off
+    buildCommand: pip install -r requirements.txt && npm ci --include=dev --no-audit --no-fund && npm run build
+    startCommand: python -m uvicorn api:app --host 0.0.0.0 --port $PORT --no-access-log
+    healthCheckPath: /health
+    envVars:
+      - key: CG_HOSTED
+        value: "1"
+      - key: NODE_VERSION
+        value: "24"
+      - key: PYTHON_VERSION
+        value: "3.12.12"
+      - key: CG_EDGE_KEY
+        generateValue: true
+      - key: CG_AI_KEY
+        generateValue: true
