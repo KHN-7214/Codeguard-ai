@@ -17,12 +17,50 @@ instructions={
  'solve':'Solve the problem in the selected language. Give a step-by-step explanation, complete code, tests and complexity.',
  'cost':'Estimate time and auxiliary space complexity. Define variables and assumptions, analyze loops, calls and allocations. State best and worst cases and uncertainty. Explain the reasoning.'
 }
+def valid_path(name):
+    return isinstance(name,str) and bool(re.fullmatch(
+        r'(?:[A-Za-z_][A-Za-z_0-9]{0,48}/){0,4}[A-Za-z_][A-Za-z_0-9]{0,48}\.(js|ts|py|c|cpp|h|hpp|cs|java|go|php|txt|json)',name))
+
+@router.post('/api/project-zip')
+async def project_zip(request:Request):
+    import io, zipfile
+    from fastapi.responses import Response
+    body=bytearray()
+    async for chunk in request.stream():
+        if len(body)+len(chunk)>600000:raise HTTPException(413,'Archive exceeds 600 KB.')
+        body.extend(chunk)
+    try:
+        if request.headers.get('content-type')=='application/zip':
+            files={}
+            with zipfile.ZipFile(io.BytesIO(body)) as z:
+                items=z.infolist()
+                if len(items)>100 or sum(i.file_size for i in items)>128000:raise ValueError()
+                for item in items:
+                    if item.is_dir():continue
+                    if item.compress_type not in (0,8) or item.flag_bits & 1:raise ValueError()
+                    n=item.filename
+                    if not valid_path(n) or n in files or len(files)>=16:raise ValueError()
+                    files[n]=z.read(item).decode('utf-8-sig')
+            if not files:raise ValueError()
+            return {'files':files,'entry':next(iter(files))}
+        project=json.loads(body)
+        files=project['files']
+        if not isinstance(files,dict) or not 1<=len(files)<=16:raise ValueError()
+        if any(not valid_path(n) or not isinstance(v,str) for n,v in files.items()):raise ValueError()
+        if sum(len(v.encode()) for v in files.values())>128000:raise ValueError()
+        buf=io.BytesIO()
+        with zipfile.ZipFile(buf,'w',zipfile.ZIP_DEFLATED) as z:
+            for name in sorted(files,key=lambda n:n!=project.get('entry')):z.writestr(name,files[name])
+        return Response(buf.getvalue(),media_type='application/zip')
+    except (ValueError,KeyError,TypeError,RuntimeError,zipfile.BadZipFile,RecursionError,EOFError):
+        raise HTTPException(400,'Use 1–16 UTF-8 project files, up to 128 KB total, with simple names and up to four folders.')
+
 def validate(job):
     if not isinstance(job,dict):raise ValueError('Expected a project.')
     files=job.get('files')
     if not isinstance(files,dict) or not 1<=len(files)<=16:raise ValueError('Use 1–16 files.')
     for name,src in files.items():
-        if not re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]{0,48}\.(js|ts|py|c|cpp|h|hpp|cs|java|go|php|txt|json)',name) or not isinstance(src,str):
+        if not valid_path(name) or not isinstance(src,str):
             raise ValueError('Invalid filename or contents.')
     entry=job.get('entry')
     if not isinstance(entry,str) or entry not in files:raise ValueError('Select the entry file.')
@@ -30,7 +68,7 @@ def validate(job):
     if lang not in suffixes or not entry.endswith('.'+suffixes[lang]):raise ValueError('Choose a runnable entry file.')
     action=job.get('action')
     if action not in ('run','trace',*instructions):raise ValueError('Unknown operation.')
-    if action=='trace' and lang!='Python':raise ValueError('Select a Python file for tracing.')
+    if action=='trace' and lang not in ('Python','JavaScript'):raise ValueError('Choose a Python or JavaScript entry for trace replay.')
     if not isinstance(job.get('input'),str) or not isinstance(job.get('question',''),str):raise ValueError('Invalid input.')
     if action=='solve' and not job.get('question','').strip():raise ValueError('Enter your problem first.')
 
