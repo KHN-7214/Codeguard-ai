@@ -767,8 +767,14 @@ print(dp[-1][-1])`)
    note('Review the response below. Comparison needs one complete code block.')
    return
   }
+  const tag=blocks[0][0].split('\n')[0].slice(3).trim().toLowerCase()
+  const aliases={Python:['python3'],JavaScript:['node','nodejs'],'C#':['csharp'],'C++':['cxx'],Go:['golang']}
+  if(![job.language.toLowerCase(),suffix[job.language],...(aliases[job.language]||[])].includes(tag)){
+   note('Review the text below. A matching '+job.language+' code label is required to compare or apply.')
+   return
+  }
   const same=()=>entry.value===job.entry&&JSON.stringify(files)===JSON.stringify(job.files)
-  if(!same()){note('Project changed. Request a fresh optimization.');return}
+  if(!same()){note('Project changed. Request a fresh suggestion.');return}
   const before=job.files[job.entry],after=blocks[0][1]
   const pair=document.createElement('div')
   pair.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:10px'
@@ -782,7 +788,7 @@ print(dp[-1][-1])`)
   const result=document.createElement('pre')
   result.textContent='Review the suggestion first. Both versions will use the same program input.'
   const test=action('compareRun','Run both versions',async()=>{
-   if(!same()){clearComparison();note('Project changed. Optimize again.');return}
+   if(!same()){clearComparison();note('Project changed. Request a fresh suggestion.');return}
    const stdin=input.value
    const run=async text=>{
     const res=await requestLab('/api/lab',{method:'POST',headers:{'Content-Type':'application/json','X-CodeGuard':'local'},
@@ -791,7 +797,7 @@ print(dp[-1][-1])`)
     if(!res.ok)throw Error(data.detail)
     return data
    }
-   test.disabled=use.disabled=back.disabled=verify.disabled=true
+   apply.disabled=test.disabled=use.disabled=back.disabled=verify.disabled=true
    actions.forEach(b=>b.disabled=true)
    try{
     result.textContent='Running original…'
@@ -802,7 +808,7 @@ print(dp[-1][-1])`)
     result.textContent=[label,'Input\n'+(stdin||'(empty)'),...[a,b].map((r,i)=>(i?'Suggested':'Original')+' · '+measurements(r)+'\n'+(r.output||'(empty)')+(r.error?'\n'+r.error:''))].join('\n\n')
    }catch(e){result.textContent=e.message}
    finally{
-    test.disabled=back.disabled=verify.disabled=false
+    apply.disabled=test.disabled=back.disabled=verify.disabled=false
     use.disabled=kind.selectedIndex<0
     actions.forEach(b=>b.disabled=false)
    }
@@ -814,7 +820,23 @@ print(dp[-1][-1])`)
    link.click()
    setTimeout(()=>URL.revokeObjectURL(link.href),1000)
   })
-  comparison.replaceChildren(pair,test,download,result)
+  const apply=action('applySuggestion','Apply suggestion',()=>{
+   if(!same()){clearComparison();note('Project changed. Request a fresh suggestion.');return}
+   if(!confirm('Replace '+job.entry+' with the reviewed suggestion? Run your tests afterwards.'))return
+   files[job.entry]=after
+   select(job.entry)
+   clearComparison()
+   const undo=action('undoSuggestion','Undo suggestion',()=>{
+    if(files[job.entry]!==after)return
+    files[job.entry]=before
+    select(job.entry)
+    clearComparison()
+    note('Original file restored.')
+   })
+   comparison.append(undo)
+   note('Suggestion applied. Test it before saving. Undo is available until the next edit or action.')
+  })
+  comparison.replaceChildren(pair,test,apply,download,result)
  }
  const actions=dialog.querySelectorAll('[data-lab]')
  for(const btn of actions)btn.onclick=async()=>{
@@ -840,7 +862,7 @@ print(dp[-1][-1])`)
    if(action==='chat'&&version===chatVersion&&!data.error){appendChat(job,data.output);if(question.value===job.question)question.value=''}
    if(['translate','tests','document'].includes(action))generatedFile(job,data)
    if(action==='run'&&!data.error)metrics.textContent=measurements(data)
-   if(action==='optimize'&&!data.error)showComparison(job,data.output)
+   if(['debug','optimize'].includes(action)&&!data.error)showComparison(job,data.output)
    if(action==='trace'&&data.frames?.length){
     frames=data.frames;step=0;el('labSteps').hidden=false;show()
    }
