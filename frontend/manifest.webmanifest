@@ -1,0 +1,16 @@
+{
+  "name":"CodeGuard AI",
+  "short_name":"CodeGuard",
+  "description":"Edit, review and debug code in your own workspace.",
+  "id":"/",
+  "start_url":"/#workspace",
+  "scope":"/",
+  "display":"standalone",
+  "background_color":"#0a1019",
+  "theme_color":"#111a27",
+  "icons":[{"src":"/app-icon.svg","type":"image/svg+xml","sizes":"any","purpose":"any maskable"}],
+  "shortcuts":[
+    {"name":"My projects","url":"/#projects"},
+    {"name":"Visualizer","url":"/#visualizer"}
+  ]
+}
