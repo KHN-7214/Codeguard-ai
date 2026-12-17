@@ -368,6 +368,7 @@ print(dp[-1][-1])`)
  let original=null,baseline=''
  const input=el('labInput'),question=el('labQuestion')
  function resetView(){
+  forgetChat()
   positions.clear()
   current=''
   out.textContent=''
@@ -522,6 +523,7 @@ print(dp[-1][-1])`)
    note('Copied the editor into a separate project. Choose a file tab to edit it.')
   }
   if(!original){choice.value=language(current)||"Python";populate()}
+  if(target.value===language(entry.value))target.value=target.value==='Python'?'JavaScript':'Python'
   dialog.showModal()
   strip.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'})
  }
@@ -641,7 +643,7 @@ print(dp[-1][-1])`)
   step=dest<0?frames.length-1:dest
   show()
  }))
- dialog.addEventListener('close',pause)
+ dialog.addEventListener('close',()=>{pause();forgetChat()})
  function hint(message){
   const rules=[
    [/ZeroDivisionError|division by zero/i,'The divisor is zero. Check it before dividing and handle zero explicitly.'],
@@ -657,6 +659,7 @@ print(dp[-1][-1])`)
  }
  function show(){
   const f=frames[step]
+  drawFrame(f)
   el('labPrev').disabled=!step
   el('labNext').disabled=step>=frames.length-1
   el('labFrame').textContent='Step '+(step+1)+' / '+frames.length+' · Before line '+f.line+' · '+f.function+'\n'+(traceSource[f.line-1]||'')+'\n\nCall stack · '+(f.stack||[f.function]).join(' → ')+'\n'+(f.memory||'')+'\n\nLocals\n'+JSON.stringify(f.values,null,2)
@@ -667,9 +670,77 @@ print(dp[-1][-1])`)
  optimize.dataset.lab='optimize'
  optimize.textContent='Optimize with AI'
  dialog.querySelector('[data-lab=cost]').after(optimize)
+ const assistant=document.createElement('details')
+ assistant.id='labAssistant'
+ assistant.innerHTML='<summary>Local AI assistant</summary><p>Use the question box above. Chat keeps the last three exchanges in this open Lab session. Review suggestions before running them.</p><div class="labRow"><button data-lab="chat">Ask AI</button><button id="chatClear">Clear chat</button><button data-lab="document">Document code</button><button data-lab="tests">Generate tests</button><button data-lab="review">Review project</button></div><div class="labRow"><label>Translate to <select id="labTarget"></select></label><button data-lab="translate">Translate</button></div><div id="labConversation"></div>'
+ optimize.parentElement.after(assistant)
+ const target=el('labTarget'),conversation=el('labConversation')
+ for(const lang of Object.keys(suffix))target.add(new Option(lang,lang))
+ let thread=[],chatVersion=0
+ function forgetChat(){
+  chatVersion++
+  thread=[]
+  conversation.replaceChildren()
+ }
+ el('chatClear').onclick=forgetChat
+ function appendChat(job,text){
+  thread.push({question:job.question.slice(0,300),answer:text.slice(0,600)})
+  thread=thread.slice(-3)
+  const turn=document.createElement('pre')
+  turn.textContent='You · '+job.question+'\n\nAssistant · '+text
+  conversation.append(turn)
+  if(conversation.childElementCount>3)conversation.firstChild.remove()
+ }
+ const attachment=action('aiDownload','Save generated code',()=>{})
+ attachment.hidden=true
+ out.after(attachment)
+ function generatedFile(job,data){
+  const match=data.output.match(/^```[^\n]*\n([\s\S]*?)^```[ \t]*\r?$/m)
+  if(!match||data.error||data.output.includes('[Answer limit reached]'))return
+  const ext=suffix[job.action==='translate'?job.target:job.language]
+  attachment.hidden=false
+  attachment.onclick=()=>{
+   const a=document.createElement('a')
+   a.href=URL.createObjectURL(new Blob([match[1]],{type:'text/plain'}))
+   a.download=job.action+'_'+job.entry.split('/').pop().split('.')[0]+'.'+ext
+   a.click()
+   setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+  }
+ }
+ const timeline=document.createElement('div')
+ timeline.id='traceGraph'
+ el('labFrame').before(timeline)
+ function drawFrame(frame){
+  timeline.replaceChildren()
+  const vars=Object.entries(frame.values||{}).filter(([,v])=>String(v).trim()&&Number.isFinite(Number(v))).slice(0,8)
+  const max=Math.max(1,...vars.map(([,v])=>Math.abs(Number(v))))
+  for(const [name,value] of vars){
+   const bar=document.createElement('div'),track=document.createElement('div'),fill=document.createElement('div')
+   bar.className='traceBar'
+   fill.style.width=(100*Math.abs(Number(value))/max)+'%'
+   fill.style.background=Number(value)<0?'var(--yellow)':'var(--mint)'
+   track.append(fill)
+   bar.append(name,track,String(value))
+   timeline.append(bar)
+  }
+  const path=document.createElement('div')
+  path.className='executionPath'
+  path.setAttribute('aria-label','Recorded source lines')
+  frames.slice(Math.max(0,step-4),step+5).forEach((item,i)=>{
+   const number=Math.max(0,step-4)+i
+   const btn=action('frame'+number,'L'+item.line,()=>{pause();step=number;show()})
+   if(number===step)btn.setAttribute('aria-current','step')
+   path.append(btn)
+  })
+  timeline.prepend(path)
+ }
+ const metrics=document.createElement('div')
+ metrics.id='runMetrics'
+ out.before(metrics)
+ const measurements=r=>r.programMs==null?r.ms+' ms overall':r.programMs+' ms program · '+(r.peakKiB/1024).toFixed(1)+' MiB peak child RSS (includes build)'
  const comparison=document.createElement('div')
  out.before(comparison)
- function clearComparison(){comparison.replaceChildren();pause();el('labSteps').hidden=true}
+ function clearComparison(){metrics.textContent='';attachment.hidden=true;comparison.replaceChildren();pause();el('labSteps').hidden=true}
  function showComparison(job,answer){
   const blocks=[...answer.matchAll(/^```[^\n]*\n([\s\S]*?)^```[ \t]*\r?$/gm)]
   if(blocks.length!==1||!blocks[0][1].trim()||answer.includes('[Answer limit reached]')){
@@ -708,7 +779,7 @@ print(dp[-1][-1])`)
     result.textContent='Running suggestion…'
     const b=await run(after)
     const label=a.error||b.error?'Execution failed':[a,b].some(x=>x.output.includes('[Output truncated]'))?'Incomplete output':a.output===b.output?'Outputs match for this input only':'Outputs differ'
-    result.textContent=[label,'Input\n'+(stdin||'(empty)'),...[a,b].map((r,i)=>(i?'Suggested':'Original')+' · '+r.ms+' ms including startup\n'+(r.output||'(empty)')+(r.error?'\n'+r.error:''))].join('\n\n')
+    result.textContent=[label,'Input\n'+(stdin||'(empty)'),...[a,b].map((r,i)=>(i?'Suggested':'Original')+' · '+measurements(r)+'\n'+(r.output||'(empty)')+(r.error?'\n'+r.error:''))].join('\n\n')
    }catch(e){result.textContent=e.message}
    finally{
     test.disabled=back.disabled=verify.disabled=false
@@ -731,6 +802,9 @@ print(dp[-1][-1])`)
   clearComparison()
   const action=btn.dataset.lab
   const job={action,language:language(entry.value),files:{...files},entry:entry.value,input:el('labInput').value,question:el('labQuestion').value}
+  const version=chatVersion
+  if(action==='chat'){job.history=thread.slice();if(!question.value.trim())return note('Type your question above first.')}
+  if(action==='translate')job.target=target.value
   traceSource=files[entry.value].split('\n')
   pause();el('labSteps').hidden=true
   out.textContent=''
@@ -743,6 +817,9 @@ print(dp[-1][-1])`)
    if(!res.ok)throw Error(data.detail)
    note(job.entry+' · '+btn.textContent+' · '+data.ms+' ms including startup'+(data.error?' · Stopped':' · Finished'))
    out.textContent=[data.output,data.error,data.error&&hint(data.output+' '+data.error)].filter(Boolean).join('\n')||'No output'
+   if(action==='chat'&&version===chatVersion&&!data.error){appendChat(job,data.output);if(question.value===job.question)question.value=''}
+   if(['translate','tests','document'].includes(action))generatedFile(job,data)
+   if(action==='run'&&!data.error)metrics.textContent=measurements(data)
    if(action==='optimize'&&!data.error)showComparison(job,data.output)
    if(action==='trace'&&data.frames?.length){
     frames=data.frames;step=0;el('labSteps').hidden=false;show()
