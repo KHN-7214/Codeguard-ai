@@ -22,3 +22,23 @@ assert.equal((await post('/api/unknown',{origin})).status,405)
 globalThis.fetch=async()=>{throw Error('offline')}
 assert.equal((await post('/api/lab',{origin})).status,502)
 console.log('Gateway limits and outage checks passed')
+const get=path=>worker.fetch(new Request(origin+path),env,{waitUntil:p=>p})
+assert.equal((await get('/config.json')).status,404)
+assert.equal((await get('/nested/app.js')).status,404)
+assert.equal((await post('/api/project-zip',{origin,'content-length':'600001'})).status,413)
+const cache=new Map()
+globalThis.caches={default:{match:async url=>cache.get(url)?.clone(),put:async(url,res)=>cache.set(url,res)}}
+let calls=0
+globalThis.fetch=async(url,options)=>{
+ calls++
+ assert.equal(options.headers.has('authorization'),false)
+ assert.equal(options.headers.has('cookie'),false)
+ return new Response('sample')
+}
+assert.equal((await get('/app.js')).headers.get('cache-control'),'public, max-age=60')
+assert.equal(await (await get('/app.js')).text(),'sample')
+assert.equal(calls,1)
+assert.equal((await get('/')).headers.get('cache-control'),'no-store')
+assert.equal((await get('/app.js?v=1')).headers.get('cache-control'),'no-store')
+assert.equal(cache.size,1)
+console.log('Static cache and route checks passed')
