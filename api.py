@@ -3,7 +3,9 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-app = FastAPI()
+from hosted import edge_guard,enabled
+app = FastAPI(docs_url=None,redoc_url=None,openapi_url=None) if enabled() else FastAPI()
+app.middleware('http')(edge_guard)
 from lab import router as lab_router
 app.include_router(lab_router)
 app.add_middleware(CORSMiddleware, allow_origins=os.getenv("FRONTEND_ORIGIN","").split(","), allow_methods=["POST"], allow_headers=["Content-Type"])
