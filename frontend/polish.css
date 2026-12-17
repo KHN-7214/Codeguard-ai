@@ -322,3 +322,5 @@ main h1{letter-spacing:-.045em;font-weight:720}
 #localLab .repoFiles input{accent-color:var(--mint)}
 #cloudPanel [data-cloud=remove]{color:var(--red)}
 #cloudPanel details{padding:10px 0}
+.offlineBanner{position:fixed;bottom:10px;right:10px;max-width:92vw;background:var(--panel);border:1px solid var(--yellow);color:var(--yellow);padding:10px 14px;border-radius:12px;z-index:7;pointer-events:none}
+#offlineState,#localStats{margin:12px 0;font-size:13px}
