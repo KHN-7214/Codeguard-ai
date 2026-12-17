@@ -272,3 +272,47 @@ main h1{letter-spacing:-.045em;font-weight:720}
  #sampleBox .sample{font-size:clamp(11px,3.25vw,13px)}
  #sampleBox .demoNote{min-height:148px}
 }
+
+/* Project Lab • desktop and compact surfaces */
+#localLab{width:min(1640px,98vw);height:96dvh;max-height:96dvh;background:var(--bg);padding:0 16px 16px}
+#localLab .labTop{position:sticky;top:0;background:var(--bg);padding:14px 0;z-index:4;border-bottom:1px solid var(--line)}
+#localLab .labTop h2{letter-spacing:-.04em;font-size:20px;display:flex;align-items:center;gap:10px}
+.labTop h2:before{content:"";width:28px;height:32px;background:url(/guard.svg) center/contain no-repeat}
+#localLab .labGrid{gap:14px;grid-template-columns:minmax(178px,17%) minmax(0,var(--editorWidth,52%)) minmax(0,1fr);align-items:start}
+#localLab .labGrid>*{padding:15px;border-radius:14px;background:var(--panel);border:1px solid var(--line);min-width:0;scroll-margin-top:106px}
+#localLab .labGrid h3{font-size:16px;margin:0 0 15px}
+#localLab .labGrid select,#localLab .labGrid button{max-width:100%;overflow-wrap:anywhere}
+#localLab .projectRail input[type=search]{color:inherit;background:var(--bg);border:1px solid var(--line);padding:10px;width:100%;border-radius:8px}
+#localLab .projectTree{margin:12px 0;max-height:36vh;overflow:auto}
+#localLab .projectTree details{margin-left:8px}
+#localLab .projectTree button{width:100%;border:0;padding:10px 8px;text-align:left;gap:8px;font:13px monospace}
+.projectTree button:before{content:attr(data-ext);color:var(--blue);text-transform:uppercase;font:bold 10px system-ui}
+.projectTree button[aria-pressed=true],#localLab .consoleBar [aria-pressed=true]{background:var(--tint);color:var(--mint)}
+#localLab .railWidth input{width:100%;accent-color:var(--mint)}
+#localLab #fileStrip{display:flex;overflow:auto;flex-wrap:nowrap;gap:4px;background:var(--inset);padding:4px}
+#fileStrip button{flex:none}
+#localLab #fileStrip button[aria-pressed=true]{background:var(--tint);border-bottom:2px solid var(--mint);color:var(--mint)}
+#localLab #labCode,#localLab #labResult,#localLab #labInput{resize:vertical;min-height:78px;max-height:78vh;overflow:auto}
+#localLab #labCode{min-height:200px;height:35vh}
+#localLab #labResult{height:156px;white-space:pre-wrap}
+#localLab #labResult:empty:before{content:"Run your project to see output here.";color:var(--mut)}
+#localLab .consoleBar{padding-top:14px;border-top:1px solid var(--line);scroll-margin-top:110px}
+.consoleBar strong{margin-right:auto}
+#localLab .mobileLab{display:none}
+#localLab[aria-busy=true] .labTop{box-shadow:inset 0 -2px var(--mint)}
+#localLab[aria-busy=true] [data-lab]{cursor:progress;opacity:.6}
+#review article{border-radius:14px;padding:18px;box-shadow:0 6px 16px #00000008}
+#review article h3{font-size:16px;letter-spacing:-.02em}
+#review article p{line-height:1.65}
+@media(min-width:1101px){
+ #localLab .labGrid>*{max-height:calc(96dvh - 144px);overflow:auto;scrollbar-width:thin}
+}
+@media(max-width:1100px){
+ #localLab .labGrid{grid-template-columns:minmax(0,1fr)}
+ #localLab .mobileLab{display:flex;position:sticky;top:0;z-index:4;padding:8px 0;background:var(--bg)}
+ #localLab .mobileLab button{flex:1;justify-content:center;padding:6px;font-size:12px}
+ #localLab .labTop{position:static}
+ #localLab .railWidth{display:none}
+ #localLab{padding:0 10px 12px}
+ #localLab .labGrid>*{padding:12px}
+}
