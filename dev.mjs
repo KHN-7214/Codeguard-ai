@@ -42,7 +42,7 @@ function prepare(marker,inputs,outputs,action){
 const packages=['package.json','package-lock.json']
 prepare('node_modules/.cg-packages',packages,['node_modules/typescript/bin/tsc','node_modules/esbuild/bin/esbuild'],()=>npm('ci','--no-audit','--no-fund'))
 const sources=readdirSync('.').filter(f=>/\.(mjs|ts|tsx)$/.test(f))
-prepare('node_modules/.cg-build',[...sources,...packages,'tsconfig.json'],['review','runner','format','data-tools'].map(s=>'frontend/'+s+'.js'),()=>npm('run','build'))
+prepare('node_modules/.cg-build',[...sources,...packages,'tsconfig.json'],['review','runner','format','data-tools','cloud'].map(s=>'frontend/'+s+'.js'),()=>npm('run','build'))
 const python=win?'.venv/Scripts/python.exe':'.venv/bin/python'
 if(!existsSync(python)){
  const candidates=win?[['py','-3.12'],['python'],['py','-3']]:[['python3.12'],['python3']]
@@ -53,6 +53,8 @@ if(!existsSync(python)){
 prepare('.venv/.cg-python',['requirements.txt'],[python],()=>run(python,'-m','pip','install','-r','requirements.txt'))
 run(python,'test_api.py')
 if(check){
+ run(python,'test_cloud.py')
+ run(process.execPath,'edge/test.mjs')
  npm('test')
  npm('run','test:runner')
  run(process.execPath,'--experimental-strip-types','visual-tests.mjs')
