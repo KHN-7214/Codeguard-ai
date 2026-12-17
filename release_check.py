@@ -9,7 +9,7 @@ from unittest.mock import patch
 import httpx
 import uvicorn
 
-ASSETS=set('index.html guard.svg app.js lab.js console.js cloud.js review.js runner.js format.js data-tools.js home.css lab.css polish.css visual.css workspace.css'.split())
+ASSETS=set('manifest.webmanifest app-icon.svg sw.js offline.js index.html guard.svg app.js lab.js console.js cloud.js review.js runner.js format.js data-tools.js home.css lab.css polish.css visual.css workspace.css'.split())
 
 async def test(url,key):
     async with httpx.AsyncClient(base_url=url,trust_env=False,timeout=12) as client:
