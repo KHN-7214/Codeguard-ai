@@ -632,6 +632,10 @@ print(dp[-1][-1])`)
   }catch{note('Could not read this project file.')}
  }
  const controls=el('labPrev').parentElement
+ const seek=document.createElement('input'),changedVars=document.createElement('p')
+ seek.type='range';seek.min='0';seek.style.width='100%';seek.setAttribute('aria-label','Replay step')
+ seek.oninput=()=>{pause();step=Number(seek.value);show()}
+ controls.after(seek,changedVars)
  const stops=document.createElement('input')
  stops.placeholder='Break lines: 3, 8'
  stops.setAttribute('aria-label','Breakpoint line numbers')
@@ -673,6 +677,12 @@ print(dp[-1][-1])`)
  function show(){
   const f=frames[step]
   drawFrame(f)
+  seek.max=String(frames.length-1)
+  seek.value=String(step)
+  const old=frames[step-1]?.values||{},now=f.values||{}
+  changedVars.textContent=step===0?'Start of trace':f.function!==frames[step-1].function?'Entered '+f.function:
+   [...new Set([...Object.keys(old),...Object.keys(now)])].filter(k=>old[k]!==now[k]).map(k=>k+'  '+(old[k]??'–')+' → '+(now[k]??'–')).join('  ·  ')||'No variable changes'
+
   el('labPrev').disabled=!step
   el('labNext').disabled=step>=frames.length-1
   el('labFrame').textContent='Step '+(step+1)+' / '+frames.length+' · Before line '+f.line+' · '+f.function+'\n'+(traceSource[f.line-1]||'')+'\n\nCall stack · '+(f.stack||[f.function]).join(' → ')+'\n'+(f.memory||'')+'\n\nLocals\n'+JSON.stringify(f.values,null,2)
