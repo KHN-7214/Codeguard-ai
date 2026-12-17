@@ -1,5 +1,7 @@
 export const examples:Record<string,string>={
  'Quick sort':'9 3 5 8 2 1 7',
+ 'Shell sort':'7 0 -2 4 8 5 1',
+ 'Cocktail sort':'9 6 1 8 0 4',
  'Heap sort':'4 1 7 3 8 5 2',
  'Bubble sort':'7 3 9 2 6 1',
  'Insertion sort':'8 4 5 1 3',
@@ -146,7 +148,26 @@ export function trace(mode:string,input:string,start=''){
     child=root*2+1
    }
   }
-  if(mode==='Quick sort'){
+  if(mode==='Shell sort'){
+   for(let gap=Math.floor(points.length/2);gap>0;gap=Math.floor(gap/2)){
+    step('Insertion pass with a gap of '+gap+'.')
+    for(let i=gap;i<points.length;i++){
+     for(let j=i;j>=gap&&compare(j-gap,j);j-=gap)swap(j-gap,j)
+    }
+   }
+  }else if(mode==='Cocktail sort'){
+   let left=0,right=points.length-1
+   while(left<right){
+    let changed=false
+    step('Sweep right to move the largest remaining value to the end.')
+    for(let j=left;j<right;j++)if(compare(j,j+1)){swap(j,j+1);changed=true}
+    if(!changed)break
+    right--
+    step('Sweep left to move the smallest remaining value to the front.')
+    for(let j=right;j>left;j--)if(compare(j-1,j))swap(j-1,j)
+    left++
+   }
+  }else if(mode==='Quick sort'){
    step('Partition into smaller and larger groups, then repeat inside each group.')
    quick(0,points.length-1)
   }else if(mode==='Heap sort'){
