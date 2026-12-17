@@ -3,8 +3,8 @@ import {EditorView,keymap,Decoration,DecorationSet} from '@codemirror/view'
 import {Compartment,EditorState,StateEffect,StateField,Prec,Extension} from '@codemirror/state'
 import {undo,redo,indentWithTab,isolateHistory} from '@codemirror/commands'
 import {openSearchPanel} from '@codemirror/search'
-import {completeAnyWord} from '@codemirror/autocomplete'
-import {StreamLanguage} from '@codemirror/language'
+import {completeAnyWord,snippetCompletion,CompletionContext} from '@codemirror/autocomplete'
+import {StreamLanguage,indentRange,indentUnit} from '@codemirror/language'
 import {oneDark} from '@codemirror/theme-one-dark'
 import {python} from '@codemirror/lang-python'
 import {javascript} from '@codemirror/lang-javascript'
@@ -14,6 +14,21 @@ import {php} from '@codemirror/lang-php'
 import {cpp} from '@codemirror/lang-cpp'
 import {json} from '@codemirror/lang-json'
 import {c,csharp} from '@codemirror/legacy-modes/mode/clike'
+
+const snippets: Record<string,string[]> = {
+ Python:['def ${name}(${args}):\n\t${pass}', 'for ${item} in ${items}:\n\t${pass}', 'if ${condition}:\n\t${pass}'],
+ JavaScript:['function ${name}(${args}) {\n\t${}\n}', 'for (const ${item} of ${items}) {\n\t${}\n}'],
+ TypeScript:['function ${name}(${arg}: ${number}): ${number} {\n\t${}\n}'],
+ Go:['func ${name}() {\n\t${}\n}', 'for ${i} := 0; ${i} < ${n}; ${i}++ {\n\t${}\n}'],
+ PHP:['function ${name}() {\n\t${}\n}']
+}
+for(const name of ['C','C++','Java','C#'])snippets[name]=['for (int ${i} = 0; ${i} < ${n}; ${i}++) {\n\t${}\n}', 'if (${condition}) {\n\t${}\n}']
+function templates(mode:string,ctx:CompletionContext){
+ const word=ctx.matchBefore(/\w*/)
+ if(!word||(!ctx.explicit&&word.from===word.to))return null
+ const options=(snippets[mode]||[]).map(body=>snippetCompletion(body,{label:body.split(' ')[0]+' block',type:'snippet',boost:3}))
+ return {from:word.from,options}
+}
 
 const modes:Record<string,Extension>={
   JavaScript:javascript(),TypeScript:javascript({typescript:true}),Python:python(),
@@ -33,6 +48,7 @@ const highlights=StateField.define<DecorationSet>({
 type Finding={n:number,type:string}
 function mountEditor(parent:HTMLElement,changed:()=>void,analyze:()=>void){
   let mode='JavaScript',revision=0
+  const completeTemplate=(ctx:CompletionContext)=>templates(mode,ctx)
   const style=()=>document.body.classList.contains('light')?[]:oneDark
   const stats=(s:EditorState)=>{
     const cursor=s.selection.main.head,line=s.doc.lineAt(cursor)
@@ -43,8 +59,8 @@ function mountEditor(parent:HTMLElement,changed:()=>void,analyze:()=>void){
     Prec.highest(keymap.of([{key:'Mod-Enter',run:()=>{analyze();return true}}])),
     basicSetup, keymap.of([indentWithTab]), highlights,
     EditorView.contentAttributes.of({'aria-label':'Source code',spellcheck:'false'}),
-    EditorState.languageData.of(()=>[{autocomplete:completeAnyWord}]),
-    language.of(modes[mode]), theme.of(style()),
+    EditorState.languageData.of(()=>[{autocomplete:completeAnyWord},{autocomplete:completeTemplate}]),
+    language.of([modes[mode],indentUnit.of('  ')]), theme.of(style()),
     EditorView.updateListener.of(u=>{
       if(u.selectionSet||u.docChanged)stats(u.state)
       if(u.docChanged){
@@ -68,7 +84,7 @@ function mountEditor(parent:HTMLElement,changed:()=>void,analyze:()=>void){
     },
     draw(name:string,items:Finding[]){
       const effects:StateEffect<unknown>[]=[]
-      if(mode!==name){mode=name;effects.push(language.reconfigure(modes[name]))}
+      if(mode!==name){mode=name;effects.push(language.reconfigure([modes[name],indentUnit.of(name==='Python'?'    ':name==='Go'?'\t':'  ')]))}
       const seen=new Set<number>()
       const rows=items.filter(x=>x.n>=0&&x.n<view.state.doc.lines&&!seen.has(x.n)&&seen.add(x.n))
       effects.push(marks.of(Decoration.set(rows.map(x=>Decoration.line({class:'finding '+x.type})
@@ -84,6 +100,11 @@ function mountEditor(parent:HTMLElement,changed:()=>void,analyze:()=>void){
       revision++
       view.focus()
       return moved
+    },
+    reindent(){
+      const changes=indentRange(view.state,0,view.state.doc.length)
+      if(!changes.empty)view.dispatch({changes,annotations:isolateHistory.of('full')})
+      view.focus()
     },
     search(){openSearchPanel(view)}
   }
