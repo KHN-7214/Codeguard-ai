@@ -376,17 +376,50 @@ function recentProjects(){
 }
 go.onclick=()=>location.hash='workspace'
 allProjects.onclick=()=>location.hash='projects'
-previewFix.onclick=()=>{
- const fixed=sampleBox.classList.toggle('fixed')
- divisor.textContent=fixed?'b':'0'
- demoTitle.textContent=fixed?'Use the second argument':'Division by zero'
- demoText.textContent=fixed?'Also handle cases where b is zero.':'Line 2 · The divisor is always zero.'
- previewFix.textContent=fixed?'Show original':'Show fix →'
- document.getElementById('demoState').textContent=fixed?'After':'Before'
+const homeExamples=[
+ {language:'Python',file:'calculate.py',line:2,original:'def calculate(a, b):\n    return a / 0\n\nprint(calculate(10, 2))',change:['/ 0','/ b'],title:'Division by zero',why:'The divisor is always zero.',fix:'Use the second argument',tip:'This prints 5.0. Guard against b being zero.'},
+ {language:'JavaScript',file:'access.js',line:2,original:'let member = false;\nif (member = true) {\n  console.log("Welcome");\n}',change:['member = true','member === true'],title:'Assignment in condition',why:'The assignment makes every visitor a member.',fix:'Compare without assigning',tip:'The message now appears only for members.'},
+ {language:'C++',file:'main.cpp',line:2,original:'int main() {\n  return return 0;\n}',change:['return return','return'],title:'Repeated return',why:'Two return keywords cause a syntax error.',fix:'Keep one return',tip:'The program can now exit with status 0.'}
+]
+let currentExample=0,exampleFixed=false
+const exampleButtons=sampleBox.querySelectorAll('.demoChoices button')
+function exampleSource(){
+ const item=homeExamples[currentExample]
+ return exampleFixed?item.original.replace(...item.change):item.original
 }
+function drawExample(){
+ const item=homeExamples[currentExample]
+ exampleButtons.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===currentExample)))
+ sampleBox.classList.toggle('fixed',exampleFixed)
+ document.getElementById('exampleFile').textContent=item.file
+ document.getElementById('demoState').textContent=exampleFixed?'After':'Before'
+ const lines=document.getElementById('exampleLines')
+ lines.replaceChildren()
+ exampleSource().split('\n').forEach((text,i)=>{
+  const row=document.createElement('div'),num=document.createElement('span')
+  num.textContent=String(i+1)
+  row.append(num)
+  if(i+1===item.line)row.className='flag'
+  for(const part of text.split(/(\b(?:def|return|if|let|int|false|true)\b|\b\w+(?=\())/)){
+   if(!part)continue
+   if(/^\w+$/.test(part)&&!row.className){
+    const token=document.createElement(/^(def|let|int)$/.test(part)?'em':'mark')
+    token.textContent=part
+    row.append(token)
+   }else row.append(part)
+  }
+  lines.append(row)
+ })
+ demoTitle.textContent=exampleFixed?item.fix:item.title
+ demoText.textContent=exampleFixed?item.tip:'Line '+item.line+' · '+item.why
+ previewFix.textContent=exampleFixed?'Show original':'Show fix →'
+}
+exampleButtons.forEach((button,i)=>button.onclick=()=>{currentExample=i;exampleFixed=false;drawExample()})
+previewFix.onclick=()=>{exampleFixed=!exampleFixed;drawExample()}
+drawExample()
 tryDemo.onclick=()=>{
- if(code.value && code.value!==example && !confirm('Replace the current editor contents with the example?'))return
- openFile({src:'def calculate(a, b):\n    return a / '+divisor.textContent+'\n\nprint(calculate(10, 2))',l:'Python'})
+ if(code.value&&code.value!==example&&!confirm('Replace the current editor contents with the example?'))return
+ openFile({src:exampleSource(),l:homeExamples[currentExample].language})
 }
 for(const key of ['home','dashboard','workspace','visualizer','projects','history','settings']){
  const button=document.createElement('button')
