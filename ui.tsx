@@ -142,32 +142,62 @@ Object.assign(window,{renderReview:(props:Review)=>root.render(<Results key={++r
 type Activity = {time:number, language:string, count:number}
 type Overview = {runs:Activity[], projects:number}
 function Dashboard({runs,projects}:Overview) {
+  const [offset,setOffset]=useState(0)
+  const [language,setLanguage]=useState('')
+  const options=Array.from(new Set(runs.map(r=>r.language))).sort()
+  const chosen=options.includes(language)?language:''
+  const start=new Date()
+  start.setHours(0,0,0,0)
+  start.setDate(start.getDate()-6-offset)
+  const end=new Date(start)
+  end.setDate(start.getDate()+7)
+  const weekRuns=runs.filter(r=>r.time>=start.getTime()&&r.time<end.getTime())
+  const filtered=weekRuns.filter(r=>!chosen||r.language===chosen)
+  const range=(date:Date)=>date.toLocaleDateString(undefined,{month:'short',day:'numeric'})
+  const last=new Date(end.getTime()-1)
   const days=Array.from({length:7},(_,i)=>{
     const date=new Date()
-    date.setDate(date.getDate()-6+i)
-    return {label:date.toLocaleDateString(undefined,{weekday:'short'}), value:runs.filter(r=>new Date(r.time).toDateString()===date.toDateString()).length}
+    date.setDate(date.getDate()-6+i-offset)
+    return {label:date.toLocaleDateString(undefined,{weekday:'short'}), value:filtered.filter(r=>new Date(r.time).toDateString()===date.toDateString()).length}
   })
+  const activeDays=days.filter(d=>d.value>0).length
+  const clean=filtered.filter(r=>!r.count).length
   const peak=Math.max(1,...days.map(day=>day.value))
   const week=days.reduce((sum,d)=>sum+d.value,0)
   return <>
     <div className="row intro"><div><h1>Dashboard</h1><p>Review activity on this device</p></div>
       <button className="primary end" onClick={()=>location.hash='workspace'}>Open workspace →</button></div>
-    <div className="metrics">
-      <div>Checks this week<strong>{week}</strong><small>Last 7 days</small></div>
-      <div>Findings<strong>{runs.reduce((sum,r)=>sum+r.count,0)}</strong><small>Across recorded checks</small></div>
-      <button onClick={()=>location.hash='projects'}>Saved projects ↗<strong>{projects}</strong><small>In this browser</small></button>
+    <div className="weekTools">
+      <div className="period" role="group" aria-label="Activity period">
+        {[0,7].map(n=><button key={n} aria-pressed={offset===n} onClick={()=>setOffset(n)}>{n?'Previous 7 days':'Last 7 days'}</button>)}
+      </div>
+      <span>{range(start)} – {range(last)}</span>
+      <select aria-label="Dashboard language" value={chosen} onChange={e=>setLanguage(e.target.value)}>
+        <option value="">All languages</option>{options.map(name=><option key={name}>{name}</option>)}
+      </select>
+    </div>
+    <div className="metrics" aria-live="polite">
+      <div>Checks<strong>{week}</strong><small>{activeDays} active {activeDays===1?'day':'days'}</small></div>
+      <div>Findings<strong>{filtered.reduce((sum,r)=>sum+r.count,0)}</strong><small>{clean} {clean===1?'check':'checks'} with no findings</small></div>
+      <button onClick={()=>location.hash='projects'}>Saved projects →<strong>{projects}</strong><small>All saved snapshots</small></button>
     </div>
     <div className="overview">
       <div><h2>Daily checks</h2>
         <div className="plot">{days.map(d=><div key={d.label}><b>{d.value}</b><div style={{height:d.value?Math.max(5,d.value/peak*125):2}}/><span>{d.label}</span></div>)}</div>
       </div>
       <div><h2>Latest checks</h2>
-        {!runs.length && <p>Analyze your own code in the workspace to see activity here.</p>}
-        {runs.slice(0,5).map((r,i)=><div className="runLine" key={i}><b>{r.language}</b>
+        {!filtered.length && <p>No recorded checks for this selection. Analyze your own code to see activity here.</p>}
+        {filtered.slice(0,5).map((r,i)=><div className="runLine" key={i}><b>{r.language}</b>
           <span>{new Date(r.time).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}</span>
           <span className="end">{r.count} {r.count===1?'finding':'findings'}</span></div>)}
       </div>
     </div>
+    {weekRuns.length>0&&<div className="languagePanel"><h2>Checks by language</h2><p>Select a language to filter the charts. Select it again to show all.</p>
+      {options.map(name=>({name,total:weekRuns.filter(r=>r.language===name).length})).filter(x=>x.total).sort((a,b)=>b.total-a.total).map(({name,total})=>
+        <button key={name} aria-pressed={chosen===name} onClick={()=>setLanguage(name===chosen?'':name)}>
+          <span>{name}</span><span className="track"><span style={{width:(100*total/weekRuns.length)+'%'}}/></span><b>{total}</b>
+        </button>)}
+    </div>}
     <p className="scope">Includes up to 500 completed checks started with Analyze or Ctrl + Enter. Unedited examples and automatic checks are excluded. Only the language, time and finding count are recorded here.</p>
   </>
 }
