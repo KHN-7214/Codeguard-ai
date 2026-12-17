@@ -40,6 +40,11 @@ for(let k in icons)document.getElementById(k)?.insertAdjacentHTML('afterbegin',s
 const languages={JavaScript:'js',Python:'py',TypeScript:'ts',Java:'java',C:'c','C++':'cpp','C#':'cs',Go:'go',PHP:'php',JSON:'json'}
 for(let k in languages)lang.add(new Option(k,k))
 let issues=[],saved=[],timer
+try{
+ const restored=JSON.parse(sessionStorage.getItem('cg.restored.history')||'[]')
+ if(Array.isArray(restored))saved=restored.slice(0,20)
+ sessionStorage.removeItem('cg.restored.history')
+}catch{}
 const toast=s=>{notice.textContent=s;notice.hidden=false;clearTimeout(timer);timer=setTimeout(()=>notice.hidden=true,2300)}
 const escapeHTML=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;')
 function scan(src,L){
