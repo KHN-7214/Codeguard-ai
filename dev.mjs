@@ -54,6 +54,7 @@ prepare('.venv/.cg-python',['requirements.txt'],[python],()=>run(python,'-m','pi
 run(python,'test_api.py')
 if(check){
  run(python,'test_cloud.py')
+ run(python,'test_readiness.py')
  run(process.execPath,'edge/test.mjs')
  npm('test')
  npm('run','test:runner')
