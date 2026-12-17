@@ -5,6 +5,7 @@ export default {
   if(path==='/internal/ai'){
    if(!env.CG_AI_KEY||env.CG_AI_KEY.length<32||request.headers.get('authorization')!=='Bearer '+env.CG_AI_KEY)return reject('Forbidden',403)
    if(request.method!=='POST')return reject('Method blocked',405)
+   if(Number(request.headers.get('content-length'))>65536)return reject('Prompt too large',413)
    let body
    try{body=await request.json()}catch{return reject('Invalid JSON',400)}
    const {task,prompt}=body||{}
@@ -28,6 +29,7 @@ export default {
    const key=request.headers.get('CF-Connecting-IP')||'unknown'
    if(!(await (path==='/api/lab'?env.LAB_LIMIT:env.API_LIMIT).limit({key})).success)return reject('Please retry in one minute.',429)
   }else if(!['GET','HEAD'].includes(request.method))return reject('Method blocked',405)
+  if(!api&&!['/','/health','/index.html','/favicon.ico','/guard.svg'].includes(path)&&!/^\/[\w-]+\.(css|js)$/.test(path))return reject('Unknown route',404)
   const cacheable=request.method==='GET'&&/^\/[\w-]+\.(css|js)$/.test(path)&&!url.search
   if(cacheable){
    const cached=await caches.default.match(url.href)
@@ -41,7 +43,7 @@ export default {
   if(res.status>=300&&res.status<400)return reject('Unexpected origin redirect',502)
   const reply=new Response(res.body,res)
   reply.headers.set('cache-control',cacheable&&res.ok?'public, max-age=60':'no-store')
-  if(cacheable&&res.ok)ctx.waitUntil(caches.default.put(url.href,reply.clone()))
+  if(cacheable&&res.ok&&!res.headers.has('set-cookie'))ctx.waitUntil(caches.default.put(url.href,reply.clone()).catch(()=>{}))
   return reply
  }
 }
