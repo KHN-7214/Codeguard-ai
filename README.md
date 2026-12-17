@@ -1,5 +1,6 @@
 # CodeGuard AI
 
+See [Optional backups and hosting](HOSTING.md) for steps 82–91, service boundaries and release checks.
 ## Run the complete local workspace
 
 Install Node.js 24 with npm and Python 3.12. Open the folder containing package.json in VS Code. If you downloaded a ZIP, extract it first.
