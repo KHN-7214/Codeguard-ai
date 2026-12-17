@@ -39,7 +39,7 @@ header,nav,.row,button,.bar,footer,.actions{display:flex;align-items:center;gap:
 <div class=diffGrid><div><h3>Before</h3><code id=oldDoc></code></div><div><h3>After</h3><code id=newDoc></code></div></div>
 <footer><span>Review the changes before applying.</span><button class="primary end" id=confirmDiff>Apply changes</button></footer>
 </dialog><div hidden id=notice></div><dialog id="localLab" aria-labelledby="labTitle">
-<div class="labRow"><h2 id="labTitle">Project Lab</h2><button id="labSave">Download project</button><button onclick="document.getElementById('labLoad').click()">Open project</button><input hidden type="file" id="labLoad" accept=".json"><button id="labClose">Close</button></div>
+<div class="labRow"><h2 id="labTitle">Project Lab</h2><button id="labSave">Download project</button><button onclick="document.getElementById('labLoad').click()">Open JSON / ZIP</button><input hidden type="file" id="labLoad" accept=".json"><button id="labClose">Close</button></div>
 <p>Download a copy before closing this tab. Run only code you trust.</p>
 <div class="labGrid"><div>
 <div class="labRow"><select id="labFiles" aria-label="Current file"></select><button id="labAdd">+ File</button><button id="labImport">Copy from workspace</button><button id="labDelete">Delete file</button></div>
@@ -48,8 +48,8 @@ header,nav,.row,button,.bar,footer,.actions{display:flex;align-items:center;gap:
 <textarea id="labCode" aria-label="Project code" spellcheck="false"></textarea>
 <label>Program input<textarea id="labInput" spellcheck="false"></textarea></label>
 </div><div>
-<div class="labRow"><label>Entry file <select id="labEntry"></select></label><button class="primary" data-lab="run">Run project</button><button data-lab="trace">Trace Python</button></div>
-<p>Docker runs your project. Python trace records up to 200 entry-file steps for replay.</p>
+<div class="labRow"><label>Entry file <select id="labEntry"></select></label><button class="primary" data-lab="run">Run project</button><button data-lab="trace">Trace code</button></div>
+<p>Docker runs your project. Python and JavaScript replay up to 200 entry-file steps. Breakpoints pause replay only.</p>
 <label>Problem or debugging question<textarea id="labQuestion" placeholder="Describe the task or paste an error message"></textarea></label>
 <div class="labRow"><button data-lab="debug">Debug with AI</button><button data-lab="cost">Estimate complexity</button><button data-lab="solve">Solve problem</button></div>
 <p>Local Ollama model · Check AI suggestions and estimates before using them.</p>
