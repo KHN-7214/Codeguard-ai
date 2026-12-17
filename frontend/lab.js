@@ -374,8 +374,8 @@ print(dp[-1][-1])`)
    const passed=lines.filter(s=>s.startsWith('PASS')).length
    if(challenge>=0)record(challenge,passed)
    note(passed+'/'+tests.length+' passed · '+job.entry+' at start of check')
-  }catch(e){note(e.message)}
-  finally{dialog.removeAttribute('aria-busy');verify.disabled=back.disabled=false;use.disabled=kind.selectedIndex<0;actions.forEach(b=>b.disabled=false)}
+  }catch(e){note(e.name==='AbortError'?'Response stopped.':e.message)}
+  finally{activeChat=null;stopReply.hidden=true;dialog.removeAttribute('aria-busy');verify.disabled=back.disabled=false;use.disabled=kind.selectedIndex<0;actions.forEach(b=>b.disabled=false)}
  })
  let original=null,baseline=''
  const input=el('labInput'),question=el('labQuestion')
@@ -718,8 +718,49 @@ print(dp[-1][-1])`)
   }))
  }
  assistant.querySelector('p').after(prompts)
- let thread=[],chatVersion=0
+ let thread=[],chatVersion=0,lastFailure=null
+ const depth=document.createElement('label')
+ depth.innerHTML='Explanation <select id="depthLevel"><option value="beginner">Beginner</option><option selected value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select>'
+ question.parentElement.before(depth)
+ const showError=document.createElement('label')
+ showError.innerHTML='<input type="checkbox"> Include last run error in Debug'
+ showError.hidden=true
+ question.parentElement.after(showError)
+ const liveReply=document.createElement('div')
+ liveReply.className='chatReply'
+ liveReply.style.whiteSpace='pre-wrap'
+ liveReply.hidden=true
+ const stopReply=action('stopReply','Stop response',()=>activeChat?.abort())
+ stopReply.hidden=true
+ conversation.before(stopReply,liveReply)
+ let activeChat=null
+ async function streamAnswer(response){
+  const reader=response.body.pipeThrough(new TextDecoderStream()).getReader()
+  let output='',buffer='',done=false
+  const start=performance.now()
+  liveReply.textContent='';liveReply.hidden=false
+  try{
+   while(true){
+    const chunk=await reader.read()
+    if(chunk.done)break
+    buffer+=chunk.value
+    const lines=buffer.split('\n')
+    buffer=lines.pop()
+    for(const line of lines){
+     if(!line)continue
+     const part=JSON.parse(line)
+     if(part.error)throw Error(part.error)
+     if(part.delta)output+=part.delta
+     if(part.done){done=true;if(part.truncated)output+='\n[Answer limit reached]'}
+    }
+    liveReply.textContent=output
+   }
+   if(!done)throw Error('Incomplete answer. Please retry.')
+   return {output,ms:Math.round(performance.now()-start)}
+  }finally{liveReply.hidden=true;liveReply.textContent='';reader.releaseLock()}
+ }
  function forgetChat(){
+  activeChat?.abort()
   chatVersion++
   thread=[]
   conversation.replaceChildren()
@@ -765,13 +806,27 @@ print(dp[-1][-1])`)
   turn.scrollIntoView({block:"nearest"})
   if(conversation.childElementCount>3)conversation.firstChild.remove()
  }
+ const useGenerated=action('useGenerated','Add as a new file',()=>{})
+ useGenerated.hidden=true
  const attachment=action('aiDownload','Save generated code',()=>{})
  attachment.hidden=true
- out.after(attachment)
+ out.after(attachment,useGenerated)
  function generatedFile(job,data){
   const match=data.output.match(/^```[^\n]*\n([\s\S]*?)^```[ \t]*\r?$/m)
   if(!match||data.error||data.output.includes('[Answer limit reached]'))return
   const ext=suffix[job.action==='translate'?job.target:job.language]
+  const tag=match[0].split('\n')[0].slice(3).trim().toLowerCase()
+  const expected=job.action==='translate'?job.target:job.language
+  if(![ext,expected.toLowerCase(),...(expected==='C#'?['csharp']:[])].includes(tag)){
+   note('Review the code label. It does not match '+expected+'.');return
+  }
+  useGenerated.hidden=false
+  useGenerated.onclick=()=>{
+   if(JSON.stringify(files)!==JSON.stringify(job.files))return note('Generate again for the changed project.')
+   const name=prompt('Review generated code before running it. Save as',job.action+'_example.'+ext)
+   if(name&&name.endsWith('.'+ext))add(name,match[1])
+   else if(name)note('Use the matching extension .'+ext)
+  }
   attachment.hidden=false
   attachment.onclick=()=>{
    const a=document.createElement('a')
@@ -814,7 +869,7 @@ print(dp[-1][-1])`)
  const measurements=r=>r.programMs==null?r.ms+' ms overall':r.programMs+' ms program · '+(r.peakKiB/1024).toFixed(1)+' MiB peak child RSS (includes build)'
  const comparison=document.createElement('div')
  out.before(comparison)
- function clearComparison(){metrics.textContent='';attachment.hidden=true;comparison.replaceChildren();pause();el('labSteps').hidden=true}
+ function clearComparison(){metrics.textContent='';useGenerated.hidden=attachment.hidden=true;comparison.replaceChildren();pause();el('labSteps').hidden=true}
  function showComparison(job,answer){
   const blocks=[...answer.matchAll(/^```[^\n]*\n([\s\S]*?)^```[ \t]*\r?$/gm)]
   if(blocks.length!==1||!blocks[0][1].trim()||answer.includes('[Answer limit reached]')){
@@ -899,8 +954,18 @@ print(dp[-1][-1])`)
   const action=btn.dataset.lab
   const job={action,language:language(entry.value),files:{...files},entry:entry.value,input:el('labInput').value,question:el('labQuestion').value}
   const version=chatVersion
+  job.level=el('depthLevel').value
+  if(action==='debug'&&lastFailure&&showError.querySelector('input').checked){
+   if(lastFailure.key!==JSON.stringify([job.entry,job.files,job.input]))return note('The project or input changed. Run again or uncheck the error option.')
+   job.diagnostic=lastFailure.text
+  }
   if(action==='chat'){job.history=thread.slice();if(!question.value.trim())return note('Type your question above first.')}
   if(action==='translate')job.target=target.value
+  if(action==='chat'&&!remote){
+   activeChat=new AbortController()
+   job.stream=true
+   stopReply.hidden=false
+  }
   traceSource=files[entry.value].split('\n')
   pause();el('labSteps').hidden=true
   out.textContent=''
@@ -909,8 +974,13 @@ print(dp[-1][-1])`)
   verify.disabled=use.disabled=back.disabled=true
   actions.forEach(b=>b.disabled=true)
   try{
-   const res=await requestLab('/api/lab',{method:'POST',headers:{'Content-Type':'application/json','X-CodeGuard':'local'},body:JSON.stringify(job)})
-   const data=await res.json()
+   const res=await requestLab('/api/lab',{method:'POST',headers:{'Content-Type':'application/json','X-CodeGuard':'local'},body:JSON.stringify(job),signal:activeChat?.signal})
+   const data=res.headers.get('content-type')?.includes('application/x-ndjson')?await streamAnswer(res):await res.json()
+   if(action==='run'){
+    lastFailure=data.error?{key:JSON.stringify([job.entry,job.files,job.input]),text:(data.output+' '+data.error).slice(-900)}:null
+    showError.hidden=!lastFailure
+    showError.querySelector('input').checked=false
+   }
    if(!res.ok)throw Error(data.detail)
    note(job.entry+' · '+btn.textContent+' · '+data.ms+' ms including startup'+(data.error?' · Stopped':' · Finished'))
    out.textContent=[data.output,data.error,data.error&&hint(data.output+' '+data.error)].filter(Boolean).join('\n')||'No output'
@@ -922,8 +992,8 @@ print(dp[-1][-1])`)
    if(action==='trace'&&data.frames?.length){
     frames=data.frames;step=0;el('labSteps').hidden=false;show()
    }
-  }catch(e){note(e.message)}
-  finally{dialog.removeAttribute('aria-busy');verify.disabled=back.disabled=false;use.disabled=kind.selectedIndex<0;actions.forEach(b=>b.disabled=false)}
+  }catch(e){note(e.name==='AbortError'?'Response stopped.':e.message)}
+  finally{activeChat=null;stopReply.hidden=true;dialog.removeAttribute('aria-busy');verify.disabled=back.disabled=false;use.disabled=kind.selectedIndex<0;actions.forEach(b=>b.disabled=false)}
  }
 
  // Project Lab layout. Move the existing controls to keep their state and keyboard bindings.
