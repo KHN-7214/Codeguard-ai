@@ -375,7 +375,7 @@ print(dp[-1][-1])`)
    if(challenge>=0)record(challenge,passed)
    note(passed+'/'+tests.length+' passed · '+job.entry+' at start of check')
   }catch(e){note(e.message)}
-  finally{verify.disabled=back.disabled=false;use.disabled=kind.selectedIndex<0;actions.forEach(b=>b.disabled=false)}
+  finally{dialog.removeAttribute('aria-busy');verify.disabled=back.disabled=false;use.disabled=kind.selectedIndex<0;actions.forEach(b=>b.disabled=false)}
  })
  let original=null,baseline=''
  const input=el('labInput'),question=el('labQuestion')
@@ -894,6 +894,7 @@ print(dp[-1][-1])`)
   traceSource=files[entry.value].split('\n')
   pause();el('labSteps').hidden=true
   out.textContent=''
+  dialog.setAttribute('aria-busy','true')
   note('Processing '+entry.value+'…')
   verify.disabled=use.disabled=back.disabled=true
   actions.forEach(b=>b.disabled=true)
@@ -912,6 +913,85 @@ print(dp[-1][-1])`)
     frames=data.frames;step=0;el('labSteps').hidden=false;show()
    }
   }catch(e){note(e.message)}
-  finally{verify.disabled=back.disabled=false;use.disabled=kind.selectedIndex<0;actions.forEach(b=>b.disabled=false)}
+  finally{dialog.removeAttribute('aria-busy');verify.disabled=back.disabled=false;use.disabled=kind.selectedIndex<0;actions.forEach(b=>b.disabled=false)}
  }
+
+ // Project Lab layout. Move the existing controls to keep their state and keyboard bindings.
+ const studioGrid=dialog.querySelector('.labGrid')
+ const [workbench,side]=studioGrid.children
+ workbench.classList.add('workbench')
+ side.classList.add('assistantRail')
+ const explorer=document.createElement('aside')
+ explorer.className='projectRail'
+ explorer.innerHTML='<h3>Project files</h3><input type="search" placeholder="Filter files…" aria-label="Filter project files"><div class="projectTree"></div><details><summary>Manage files</summary></details><details><summary>Versions</summary></details>'
+ const tree=explorer.querySelector('.projectTree'),filterFiles=explorer.querySelector('input')
+ const manage=explorer.querySelector('details')
+ explorer.insertBefore(picker.parentElement,manage)
+ manage.append(tools)
+ explorer.querySelector('details:last-child').append(versionsRow)
+ explorer.append(panel,stats)
+ studioGrid.prepend(explorer)
+ function refreshTree(){
+  const query=filterFiles.value.toLowerCase()
+  tree.replaceChildren()
+  const groups=new Map([['',tree]])
+  for(const tab of strip.children){
+   const name=tab.textContent
+   if(!name.toLowerCase().includes(query))continue
+   const parts=name.split('/'),base=parts.pop()
+   let path='',parent=tree
+   for(const dir of parts){
+    path+=dir+'/'
+    if(!groups.has(path)){
+     const branch=document.createElement('details'),heading=document.createElement('summary')
+     heading.textContent=dir
+     branch.open=true
+     branch.append(heading);parent.append(branch);groups.set(path,branch)
+    }
+    parent=groups.get(path)
+   }
+   const file=document.createElement('button')
+   file.textContent=base;file.title=name
+   file.dataset.ext=name.split('.').pop()
+   file.setAttribute('aria-pressed',String(name===current))
+   file.onclick=()=>tab.click()
+   parent.append(file)
+  }
+  if(!tree.children.length)tree.textContent='No files match'
+ }
+ new MutationObserver(refreshTree).observe(strip,{childList:true,attributes:true,subtree:true,attributeFilter:['aria-pressed']})
+ filterFiles.oninput=refreshTree
+ const runRow=entry.parentElement.parentElement
+ const topBar=dialog.querySelector('.labRow')
+ topBar.classList.add('labTop')
+ topBar.insertBefore(dialog.querySelector('[data-lab=run]'),el('labClose'))
+ strip.before(runRow)
+ const consoleBar=document.createElement('div')
+ consoleBar.className='labRow consoleBar'
+ consoleBar.innerHTML='<strong>Console</strong><button id="wrapOutput" aria-pressed="true">Wrap</button><button id="clearResult">Clear</button>'
+ workbench.append(consoleBar,status,out)
+ el('wrapOutput').onclick=e=>{
+  const wrap=e.currentTarget.getAttribute('aria-pressed')!=='true'
+  e.currentTarget.setAttribute('aria-pressed',String(wrap))
+  out.style.whiteSpace=wrap?'pre-wrap':'pre'
+ }
+ el('clearResult').onclick=()=>{out.textContent='';note('Output cleared')}
+ out.setAttribute('aria-live','polite')
+ const chair=document.createElement('div')
+ chair.className='labRow railWidth'
+ chair.innerHTML='<label>Editor width <input type="range" min="41" max="64" value="52" aria-label="Project editor width"></label>'
+ chair.querySelector('input').oninput=e=>studioGrid.style.setProperty('--editorWidth',e.target.value+'%')
+ explorer.append(chair)
+ const title=document.createElement('h3')
+ title.textContent='AI & debugging'
+ side.prepend(title)
+ const mobileNav=document.createElement('div')
+ mobileNav.className='labRow mobileLab'
+ for(const [label,node] of [['Files',explorer],['Editor',workbench],['Console',consoleBar],['Assistant',side]]){
+  const jump=document.createElement('button')
+  jump.textContent=label
+  jump.onclick=()=>node.scrollIntoView({block:'start'})
+  mobileNav.append(jump)
+ }
+ studioGrid.before(mobileNav)
 })()
