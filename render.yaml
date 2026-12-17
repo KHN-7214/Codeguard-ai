@@ -7,7 +7,7 @@ services:
     branch: phase-2/review-panel
     autoDeployTrigger: off
     buildCommand: pip install -r requirements.txt && npm ci --include=dev --no-audit --no-fund && npm run build
-    startCommand: python -m uvicorn api:app --host 0.0.0.0 --port $PORT --no-access-log
+    startCommand: python -m uvicorn api:app --host 0.0.0.0 --port $PORT --no-access-log --limit-concurrency 64 --timeout-keep-alive 5
     healthCheckPath: /health
     envVars:
       - key: CG_HOSTED
