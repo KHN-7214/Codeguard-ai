@@ -4,7 +4,11 @@
   "scripts": {
     "build": "tsc --noEmit && esbuild ui.tsx --bundle --minify --outfile=frontend/review.js && esbuild format.mjs --bundle --minify --outfile=frontend/format.js && node build-runner.mjs && esbuild console-tools.mjs --bundle --minify --outfile=frontend/data-tools.js",
     "test": "node review-tests.mjs",
-    "test:runner": "node runner-tests.mjs"
+    "test:runner": "node runner-tests.mjs",
+    "start": "node dev.mjs",
+    "update:start": "node dev.mjs --update",
+    "check": "node dev.mjs --check",
+    "repair": "node dev.mjs --repair"
   },
   "dependencies": {
     "@babel/parser": "^7.29.20",

@@ -1,0 +1,46 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "CodeGuard • Start",
+      "type": "shell",
+      "command": "npm start",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": [],
+      "windows": {
+        "command": "npm.cmd start"
+      }
+    },
+    {
+      "label": "CodeGuard • Update and start",
+      "type": "shell",
+      "command": "npm run update:start",
+      "problemMatcher": [],
+      "windows": {
+        "command": "npm.cmd run update:start"
+      }
+    },
+    {
+      "label": "CodeGuard • Run all checks",
+      "type": "shell",
+      "command": "npm run check",
+      "group": "test",
+      "problemMatcher": [],
+      "windows": {
+        "command": "npm.cmd run check"
+      }
+    },
+    {
+      "label": "CodeGuard • Reinstall and rebuild",
+      "type": "shell",
+      "command": "npm run repair",
+      "problemMatcher": [],
+      "windows": {
+        "command": "npm.cmd run repair"
+      }
+    }
+  ]
+}

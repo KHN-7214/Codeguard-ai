@@ -1,20 +1,25 @@
-# Codeguard-ai
-A multilingual intelligent code review, debugging, optimization and problem-solving platform.
+# CodeGuard AI
 
-## Phase 2 • Local workspace
+## Run the complete local workspace
 
-Use Node.js 22 LTS or newer with npm, and Python 3.12. In the repository folder on Windows run:
+Install Node.js 24 with npm and Python 3.12. Open the folder containing package.json in VS Code. If you downloaded a ZIP, extract it first.
 
-    .\start.cmd
+Press **Ctrl+Shift+B** or run `npm start` in the terminal. On Windows you can also use `npm.cmd start` or `.\start.cmd`. Open http://127.0.0.1:8000/ when Uvicorn starts. Stop the server with Ctrl+C.
 
-This installs locked JS dependencies, builds the React results panel, prepares Python, runs backend tests and starts http://127.0.0.1:8000. Stop with Ctrl+C. Restart after changing TypeScript. On macOS/Linux use:
+The first start needs internet to install packages. Later starts reuse dependencies and compiled files when the inputs match. Restart after editing TypeScript. Keep using the same browser and local address to access saved projects.
 
-    npm ci
-    npm run build
-    python3 -m venv .venv
-    .venv/bin/python -m pip install -r requirements.txt
-    .venv/bin/python test_api.py
-    .venv/bin/python -m uvicorn api:app --port 8000
+### Development commands
+
+| Command | Function |
+| --- | --- |
+| npm start | Prepare dependencies, build, check the API and start locally |
+| npm run check | Prepare the project and run API, review, runner and visualizer checks |
+| npm run update:start | Fast-forward a clean phase-2/review-panel checkout from origin and start |
+| npm run repair | Reinstall packages, rebuild and launch |
+
+These commands are also available in **Terminal → Run Task**. On Windows replace npm with npm.cmd if PowerShell blocks npm.ps1. ZIP copies work without Git except for the update command. Keep your own edits committed or backed up before updating.
+
+### Try the analyzer
 
 Choose Python and try this example with Analyze Python:
 

@@ -1,0 +1,62 @@
+// One entry point for VS Code, PowerShell and Unix shells.
+import {spawnSync} from 'node:child_process'
+import {existsSync,readFileSync,writeFileSync,readdirSync} from 'node:fs'
+import {createHash} from 'node:crypto'
+import {fileURLToPath} from 'node:url'
+process.chdir(fileURLToPath(new URL('.',import.meta.url)))
+const win=process.platform==='win32'
+const args=process.argv.slice(2)
+const check=args.includes('--check')
+const update=args.includes('--update')
+const force=args.includes('--repair')
+function run(program,...params){
+ const result=spawnSync(program,params,{stdio:'inherit'})
+ if(result.error) throw result.error
+ if(result.status!==0)process.exit(result.status??1)
+}
+function git(...params){
+ const result=spawnSync('git',params,{encoding:'utf8'})
+ if(result.status!==0)throw Error('Open the cloned GitHub folder to update. For a ZIP copy, use Start.')
+ return result.stdout.trim()
+}
+if(update){
+ const branch='phase-2/review-panel'
+ if(git('branch','--show-current')!==branch||git('status','--porcelain')){
+  console.error('Update stopped. Use a clean checkout of '+branch+'. Your files were left alone. To launch without updating, run npm start.')
+  process.exit(1)
+ }
+ run('git','pull','--ff-only','origin',branch)
+ run(process.execPath,'dev.mjs',...args.filter(a=>a!=='--update'))
+ process.exit(0)
+}
+const npm=(...params)=>run(process.execPath,process.env.npm_execpath,...params)
+function prepare(marker,inputs,outputs,action){
+ const hash=createHash('sha256').update(process.version+process.platform+process.arch)
+ for(const path of inputs.sort())hash.update(path).update(readFileSync(path))
+ const id=hash.digest('hex')
+ if(!force&&outputs.every(existsSync)&&existsSync(marker)&&readFileSync(marker,'utf8')===id)return
+ action()
+ writeFileSync(marker,id)
+}
+const packages=['package.json','package-lock.json']
+prepare('node_modules/.cg-packages',packages,['node_modules/typescript/bin/tsc','node_modules/esbuild/bin/esbuild'],()=>npm('ci','--no-audit','--no-fund'))
+const sources=readdirSync('.').filter(f=>/\.(mjs|ts|tsx)$/.test(f))
+prepare('node_modules/.cg-build',[...sources,...packages,'tsconfig.json'],['review','runner','format','data-tools'].map(s=>'frontend/'+s+'.js'),()=>npm('run','build'))
+const python=win?'.venv/Scripts/python.exe':'.venv/bin/python'
+if(!existsSync(python)){
+ const candidates=win?[['py','-3.12'],['python'],['py','-3']]:[['python3.12'],['python3']]
+ const cmd=candidates.find(([exe,...a])=>spawnSync(exe,[...a,'-c','import sys;sys.exit(sys.version_info < (3, 10))']).status===0)
+ if(!cmd)throw Error('Install Python 3.12 and reopen VS Code.')
+ run(...cmd,'-m','venv','.venv')
+}
+prepare('.venv/.cg-python',['requirements.txt'],[python],()=>run(python,'-m','pip','install','-r','requirements.txt'))
+run(python,'test_api.py')
+if(check){
+ npm('test')
+ npm('run','test:runner')
+ run(process.execPath,'--experimental-strip-types','visual-tests.mjs')
+ console.log('CodeGuard checks complete.')
+}else{
+ console.log('Open http://127.0.0.1:8000/ when the server starts. Press Ctrl+C to stop.')
+ run(python,'-m','uvicorn','api:app','--host','127.0.0.1','--port','8000')
+}
