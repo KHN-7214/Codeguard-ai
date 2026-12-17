@@ -6,12 +6,12 @@ header,nav,.row,button,.bar,footer,.actions{display:flex;align-items:center;gap:
 [hidden]{display:none!important}html{scroll-behavior:smooth}body{font-family:system-ui,sans-serif}header{position:sticky;top:0;z-index:3}button{transition:background .18s,color .18s}button:focus-visible,input:focus-visible{outline:2px solid var(--mint)}main{animation:entry .22s ease-out}#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:18px}#cards,#logbook,#prefs article,#deep{margin-top:24px}#cards article,#logbook article,#prefs article{padding:24px}#cards h3,#logbook h3{overflow-wrap:anywhere;font-size:18px;margin:12px 0}#cards button,#logbook button,#prefs button{margin-top:16px}#projectName{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:14px;color:inherit;width:100%;margin:18px 0}#logbook article{display:flex;align-items:center;justify-content:space-between;gap:16px}#logbook button{flex-shrink:0}#list,textarea{overscroll-behavior:contain}#paint,#code{font-size:var(--size,14px)}@keyframes entry{from{opacity:.45;transform:translateY(5px)}}@media(max-width:760px){header{height:auto;flex-wrap:wrap;padding-top:12px}nav{order:3;width:100%;justify-content:space-between;height:44px}.actions{flex-wrap:wrap;gap:6px}.actions button{padding:9px;font-size:12px}.bar{flex-wrap:wrap}.grid{grid-template-columns:minmax(0,1fr)}.logo svg{height:28px}#paint,#code{font-size:var(--size,12px)}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}</style><link rel=stylesheet href="workspace.css">
 <link rel=stylesheet href="home.css"><link rel=stylesheet href="visual.css"><link rel=stylesheet href="lab.css"><link rel=stylesheet href="polish.css"><header><a class=logo href="#home" aria-label="CodeGuard home"><svg viewBox="0 0 32 36"><path d="M16 2 30 7v10q0 10-14 17Q2 27 2 17V7Z" fill="#50e3bc19"/><path d="m13 13-5 5 5 5m6-10 5 5-5 5"/></svg>CodeGuard<em>AI</em></a><nav aria-label="Main navigation"><button id=dashboardBtn>Dashboard</button><button class=active id=workspace>Workspace</button><button id=visualBtn>Visualizer</button><button id=projects>Projects</button><button id=historyBtn>History</button><button id=settings>Settings</button></nav><button id=fold class=icon title="Collapse sidebar"></button><button id=quick class="end icon" title="Quick navigation (Ctrl + K)"></button><button class=icon id=theme title="Toggle theme"></button></header><div id=temporaryNotice role=status hidden style="text-align:center;padding:12px;color:var(--yellow)">Temporary guest session · Download your code before refreshing or closing this tab.</div><main id=visualPage hidden></main><main id=overviewPage hidden></main><main id=landing hidden>
 <div class=hero>
-<div><div class=kicker><span class=dot></span> Local code review · Guest access</div>
+<div><div class=kicker><span class=dot></span> Code review · No sign-in required</div>
 <h1>Find the bug.<br><em>See the fix.</em></h1>
 <p class=lead>Trace an error to the exact line. Compare a suggested fix, then test it with your own input.</p>
 <div class=actions><button class=primary id=go>Open workspace →</button><button id=tryDemo>Try Python example</button></div></div>
 <div class=demo><div class=window id=sampleBox>
-<div class=bar><b>Py</b> calculate.py <span class=end>Example</span></div>
+<div class=bar><span class="windowDots" aria-hidden="true"></span><b>Py</b> calculate.py <span class=end>Example</span></div>
 <div class=sample><div><span>1</span><em>def</em> <mark>calculate</mark>(a, b):</div><div class=flag><span>2</span>    return a / <strong id=divisor>0</strong></div><div><span>3</span></div><div><span>4</span><mark>print</mark>(calculate(10, 2))</div></div>
 <div class=demoNote><div aria-live=polite><b id=demoTitle>Division by zero</b><p id=demoText>Line 2 · The divisor is always zero.</p></div><button id=previewFix>See fix ↗</button></div>
 </div></div></div>
@@ -24,9 +24,9 @@ header,nav,.row,button,.bar,footer,.actions{display:flex;align-items:center;gap:
 </main>
 <dialog id=palette><div class=bar>Quick navigation<button class=end onclick="palette.close()">Close</button></div></dialog>
 
-<main id=library hidden><div class="row intro"><div><h1>Projects</h1><p id=projectLocation>Saved in this browser. Download a copy before clearing browser data.</p></div><button id=newFile class="primary end">+ New file</button></div><div id=cards></div></main>
-<main id=timeline hidden><h1>Analysis history</h1><p>Restore any of the last 20 analyses from this session.</p><div id=logbook></div></main>
-<main id=prefs hidden><h1>Settings</h1><article id="cloudPanel">
+<main id=library hidden><div class="row intro"><div><h1>Projects</h1><p id=projectLocation>Saved in this browser. Download a copy before clearing browser data.</p></div><button id=newFile class="primary end">+ New file</button></div><div id=projectTools></div><div id=cards></div></main>
+<main id=timeline hidden><h1>Analysis history</h1><p>Restore any of the last 20 analyses from this session.</p><div id=historyTools></div><div id=logbook></div></main>
+<main id=prefs hidden><h1>Settings</h1><p>Manage your workspace, backups and appearance.</p><article id="cloudPanel">
 <h3>Workspace backup</h3>
 <p>Save your editor changes first. Backups include saved projects, the Lab draft, recent history, practice and settings.</p>
 <div class="backupSummary"><div><strong id="backupSize">Local copy</strong>
@@ -38,7 +38,7 @@ header,nav,.row,button,.bar,footer,.actions{display:flex;align-items:center;gap:
 <label>Email<input type="email" autocomplete="email" id="cgEmail"></label>
 <label>Password<input type="password" autocomplete="current-password" id="cgPass"></label>
 <div class="row"><button class="primary" data-cloud="login">Sign in</button><button data-cloud="register">Register</button></div>
-<details><summary>Verify your email</summary><label>Code from Neon<input maxlength="10" id="cgOtp" autocomplete="one-time-code" inputmode="numeric"></label><button data-cloud="verify">Verify code</button></details>
+<details><summary>Verify your email</summary><label>Code from Neon<input maxlength="10" id="cgOtp" autocomplete="one-time-code" inputmode="numeric"></label><div class="row"><button data-cloud="verify">Verify code</button><button data-cloud="resend">Resend code</button></div></details>
 </div>
 <div hidden id="cloudTools">
 <p>Upload manually. Keep secrets out of code. Signing out leaves local copies on this device.</p>
