@@ -115,3 +115,11 @@ For repeated checks after setup use `.\.venv\Scripts\python.exe lab_checks.py --
 - Save version keeps up to ten project snapshots across projects in this tab. Restore saves the current files before switching. Download projects before closing the tab.
 - In the workspace, Ctrl+Space requests completions. Type a keyword such as for to find a snippet. Ctrl+K opens commands. Alt+Shift+L opens Project Lab, Alt+Shift+I reindents the file, Alt+Shift+F formats supported languages or reindents others, and Alt+Shift+G opens Find. Check indentation-sensitive code after changes.
 - Rebuild the Docker image after updating lab_guest.py. With the project virtual environment, run python test_studio.py --docker for ZIP, folder and trace checks. The default test mode runs only fixed examples locally on Linux.
+
+## AI, performance and visualizations
+
+- Project Lab → Local AI assistant uses Ollama on this machine. Ask AI sends the current files and up to three short recent turns. Clear chat or close the Lab to discard the conversation. Large projects may exceed the 5,500-character request limit. Review generated translations, documentation and tests before downloading the first code block. Nothing runs automatically.
+- Run project shows final command elapsed time and the largest child peak resident memory reported by Linux, including build processes. Startup is included and Go runs through go run. These figures are not isolated algorithm benchmarks.
+- Python and JavaScript replay shows a clickable line timeline and relative bars for numeric locals, normalized per step. Non-numeric values remain in the text panel.
+- The visualizer compares actual comparisons and swaps for five sorts on the same input. The four growth curves show mathematical functions, not timings.
+- Run python test_features.py --docker --live with the project virtual environment to check the updated image and Ollama responses. A response does not establish semantic correctness.
