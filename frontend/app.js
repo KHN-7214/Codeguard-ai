@@ -276,7 +276,12 @@ function route(){
  document.body.dataset.page=key
  if(key==='home')recentProjects()
  for(const [k,v] of Object.entries(views))v.hidden=k!==key
- document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===key))
+ document.querySelectorAll('nav button').forEach(b=>{
+  const selected=b.dataset.page===key
+  b.classList.toggle('active',selected)
+  if(selected)b.setAttribute('aria-current','page')
+  else b.removeAttribute('aria-current')
+ })
  if(key==='dashboard')window.renderOverview({runs:activity,projects:snapshots.length})
  if(key==='projects')renderFiles(cards,snapshots,true)
  if(key==='history')renderFiles(logbook,saved,false)
@@ -394,3 +399,24 @@ splitter.onkeydown=e=>{
  preference('cgWidth',width)
 }
 route()
+
+// Keep the account SDK off the guest workspace's initial network path.
+;(()=>{
+ let loading
+ function loadCloud(){
+  if(!loading)loading=new Promise((resolve,reject)=>{
+   const script=document.createElement('script')
+   script.src='/cloud.js'
+   script.onload=resolve
+   script.onerror=()=>{loading=null;reject(Error('Backup tools unavailable. Reopen Settings to retry.'))}
+   document.head.append(script)
+  })
+  return loading
+ }
+ window.cgToken=async()=>{await loadCloud();return window.cgAccountToken()}
+ function warmSettings(){
+  if(location.hash==='#settings')loadCloud().catch(e=>document.getElementById('cloudStatus').textContent=e.message)
+ }
+ window.addEventListener('hashchange',warmSettings)
+ warmSettings()
+})()
