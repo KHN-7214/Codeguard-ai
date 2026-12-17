@@ -2,6 +2,30 @@
 import json, os, sys, subprocess, resource
 from pathlib import Path
 
+def csharp_commands(sources):
+    # Invoke the SDK compiler as an application. No MSBuild, restore or
+    # NuGet first-run migrations are needed for these offline projects.
+    import shutil
+    root = Path(shutil.which('dotnet')).resolve().parent
+    compiler = next(root.glob('sdk/8.*/Roslyn/bincore/csc.dll'))
+    refs = next(root.glob('packs/Microsoft.NETCore.App.Ref/8.*/ref/net8.0'))
+    namespaces = ('System', 'System.Collections.Generic', 'System.IO',
+                  'System.Linq', 'System.Net.Http', 'System.Threading',
+                  'System.Threading.Tasks')
+    Path('Lab.GlobalUsings.g.cs').write_text(
+        ''.join(f'global using global::{ns};\n' for ns in namespaces))
+    Path('Lab.runtimeconfig.json').write_text(json.dumps({
+        'runtimeOptions': {'tfm': 'net8.0', 'framework': {
+            'name': 'Microsoft.NETCore.App', 'version': '8.0.0'}}}))
+    return [
+        ['dotnet', str(compiler), '-noconfig', '-nostdlib+', '-nologo',
+         '-langversion:12', '-target:exe', '-out:Lab.dll',
+         *['-reference:' + str(ref) for ref in sorted(refs.glob('*.dll'))],
+         'Lab.GlobalUsings.g.cs', *sources],
+        ['dotnet', './Lab.dll']
+    ]
+
+
 def execute(job):
     files = job['files']
     entry = job['entry']
@@ -12,9 +36,6 @@ def execute(job):
                GO111MODULE='off', DOTNET_PROCESSOR_COUNT='2',
                DOTNET_GCHeapHardLimit='10000000', DOTNET_CLI_HOME=os.getcwd())
     paths = lambda suffix: [n for n in files if n.endswith(suffix)]
-    if lang == 'C#':
-        Path('Lab.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><NuGetAudit>false</NuGetAudit><UseSharedCompilation>false</UseSharedCompilation></PropertyGroup></Project>')
-        Path('NuGet.Config').write_text('<configuration><packageSources><clear /></packageSources></configuration>')
     commands = {
         'Python': [['python3', entry]],
         'JavaScript': [['node',entry]],
@@ -24,7 +45,7 @@ def execute(job):
         'Java': [['javac','-J-Xmx256m',*paths('.java')],['java','-Xmx256m',entry[:-5]]],
         'Go': [['go','run',*paths('.go')]],
         'PHP': [['php',entry]],
-        'C#': [['dotnet','build','--disable-build-servers','-v:q'],['dotnet','bin/Debug/net8.0/Lab.dll']]
+        'C#': csharp_commands(paths('.cs')) if lang == 'C#' else []
     }
     # Keep Docker's inherited file limit for both dotnet invocations.
     # Sparse reservations can exceed 4 GiB without using that much storage.
