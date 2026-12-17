@@ -99,23 +99,34 @@ window.cgAccountToken=async()=>{
  if(!await session())throw Error('Sign in through Settings for remote execution and AI.')
  return neon().auth.getJWTToken()
 }
-async function readCloud(){
- const data=check(await neon().from('cg_workspace').select('revision,payload,updated_at').eq('owner_id',owner).maybeSingle())
+async function readCloud(withPayload){
+ const data=check(await neon().from('cg_workspace').select(withPayload?'revision,payload,updated_at':'revision,updated_at').eq('owner_id',owner).maybeSingle())
  return data
 }
 const email=()=>el('cgEmail').value.trim()
 async function perform(op){
+ if(op==='resend'){
+  if(!email()||!el('cgEmail').checkValidity())throw Error('Enter a valid email address.')
+  check(await neon().auth.emailOtp.sendVerificationOtp({email:email(),type:'email-verification'}))
+  el('cgOtp').focus()
+  return 'Check your inbox for the latest code.'
+ }
  if(op==='login'||op==='register'||op==='verify'){
   const auth=neon().auth
   const credentials={email:email(),password:el('cgPass').value}
-  if(!credentials.email)throw Error('Enter your email address.')
+  if(!credentials.email||!el('cgEmail').checkValidity())throw Error('Enter a valid email address.')
+  if(op==='verify'&&!el('cgOtp').value.trim())throw Error('Enter your email verification code.')
   if(op!=='verify'&&credentials.password.length<8)throw Error('Enter a password with at least eight characters.')
   try{
    if(op==='register')check(await auth.signUp.email({...credentials,name:email().split('@')[0]}))
    if(op==='login')check(await auth.signIn.email(credentials))
    if(op==='verify')check(await auth.emailOtp.verifyEmail({email:email(),otp:el('cgOtp').value.trim()}))
   }finally{el('cgPass').value='';el('cgOtp').value=''}
-  if(op==='register')return 'Check your inbox and enter the verification code.'
+  if(op==='register'){
+   el('cgOtp').closest('details').open=true
+   el('cgOtp').focus()
+   return 'Check your inbox and enter the verification code.'
+  }
   return await session()?'Signed in. Choose when to sync.':'Email verified. Sign in to continue.'
  }
  if(op==='logout'){
@@ -126,13 +137,16 @@ async function perform(op){
  }
  const prior=owner
  if(!await session()||prior!==owner)throw Error('Account changed. Check the signed-in email and try again.')
- const remote=await readCloud()
+ const remote=await readCloud(op==='pull')
+ if(op==='status'&&revision===null&&remote)revision=remote.revision
+ if(['push','delete'].includes(op)&&revision!==null&&remote?.revision!==revision)
+  throw Error('The cloud copy changed. Download your local JSON first, then restore the latest copy or reload to replace it.')
  if(op==='status')return remote?'Cloud copy v'+remote.revision+' · '+new Date(remote.updated_at).toLocaleString():'No cloud copy yet.'
  if(op==='push'){
   const body=localSummary()
   validate(body)
   if(new TextEncoder().encode(JSON.stringify(body)).length>950000)throw Error('Backup exceeds 950 KB. Export large files separately.')
-  if(remote&&revision!==null&&revision!==remote.revision)throw Error('The cloud copy changed. Restore it or reload before replacing it.')
+
   if(!confirm('Upload saved code, Lab draft, history, preferences and practice stats to '+el('cloudUser').textContent+'? '+(remote?'This replaces cloud version '+remote.revision+'.':'No cloud copy exists yet.')))return 'Upload cancelled.'
   const table=neon().from('cg_workspace')
   const request=remote?table.update({payload:body}).eq('owner_id',owner).eq('revision',remote.revision):table.insert({payload:body})
@@ -152,6 +166,11 @@ async function perform(op){
   return 'Cloud copy deleted.'
  }
  return 'Cancelled.'
+}
+for(const [field,action] of [['cgPass','login'],['cgOtp','verify']]){
+ el(field).addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&!e.isComposing){e.preventDefault();panel.querySelector('[data-cloud='+action+']').click()}
+ })
 }
 let busy=false
 async function run(action){
