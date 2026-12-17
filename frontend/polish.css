@@ -316,3 +316,9 @@ main h1{letter-spacing:-.045em;font-weight:720}
  #localLab{padding:0 10px 12px}
  #localLab .labGrid>*{padding:12px}
 }
+#localLab .projectRail input[type=text]{width:100%;background:var(--bg);color:var(--text);padding:10px;border:1px solid var(--line);border-radius:8px;margin:6px 0}
+#localLab .repoFiles{max-height:260px;overflow:auto}
+#localLab .repoFiles label{display:block;padding:6px 0;overflow-wrap:anywhere;font:12px monospace}
+#localLab .repoFiles input{accent-color:var(--mint)}
+#cloudPanel [data-cloud=remove]{color:var(--red)}
+#cloudPanel details{padding:10px 0}
