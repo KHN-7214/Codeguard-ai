@@ -51,9 +51,116 @@
  }
  tools.append(action('labRename','Rename',rename),action('labDuplicate','Duplicate',duplicate),sort)
  strip.before(tools)
+ // Each example runs as its own single-file project, including compiled languages.
+ const examples={
+  Python:[
+   'print("Hello, CodeGuard!")',
+   'n = int(input())\ntotal = 0\nfor i in range(1, n + 1):\n    total += i\nprint(total)',
+   'n = int(input())\nfor i in range(1, n + 1):\n    print("*" * i)'],
+  JavaScript:[
+   'console.log("Hello, CodeGuard!");',
+   'const n = Number(require("fs").readFileSync(0, "utf8"));\nlet total = 0;\nfor (let i = 1; i <= n; i++) {\n    total += i;\n}\nconsole.log(total);',
+   'const n = Number(require("fs").readFileSync(0, "utf8"));\nfor (let i = 1; i <= n; i++) {\n    console.log("*".repeat(i));\n}'],
+  TypeScript:[
+   'const message: string = "Hello, CodeGuard!";\nconsole.log(message);',
+   'declare function require(name: string): any;\nconst n: number = Number(require("fs").readFileSync(0, "utf8"));\nlet total: number = 0;\nfor (let i = 1; i <= n; i++) {\n    total += i;\n}\nconsole.log(total);',
+   'declare function require(name: string): any;\nconst n: number = Number(require("fs").readFileSync(0, "utf8"));\nfor (let i = 1; i <= n; i++) {\n    console.log("*".repeat(i));\n}'],
+  C:[
+   'puts("Hello, CodeGuard!");',
+   'int n, total = 0;\nif (scanf("%d", &n) != 1) return 1;\nfor (int i = 1; i <= n; i++) total += i;\nprintf("%d\\n", total);',
+   'int n;\nif (scanf("%d", &n) != 1) return 1;\nfor (int i = 1; i <= n; i++) {\n    for (int j = 0; j < i; j++) printf("*");\n    printf("\\n");\n}'],
+  'C++':[
+   'std::cout << "Hello, CodeGuard!\\n";',
+   'int n, total = 0;\nif (!(std::cin >> n)) return 1;\nfor (int i = 1; i <= n; i++) total += i;\nstd::cout << total << "\\n";',
+   'int n;\nif (!(std::cin >> n)) return 1;\nfor (int i = 1; i <= n; i++) {\n    std::cout << std::string(i, \'*\') << "\\n";\n}'],
+  Java:[
+   'System.out.println("Hello, CodeGuard!");',
+   'int n = new java.util.Scanner(System.in).nextInt();\nint total = 0;\nfor (int i = 1; i <= n; i++) total += i;\nSystem.out.println(total);',
+   'int n = new java.util.Scanner(System.in).nextInt();\nfor (int i = 1; i <= n; i++) {\n    System.out.println("*".repeat(i));\n}'],
+  'C#':[
+   'Console.WriteLine("Hello, CodeGuard!");',
+   'int n = int.Parse(Console.ReadLine());\nint total = 0;\nfor (int i = 1; i <= n; i++) total += i;\nConsole.WriteLine(total);',
+   'int n = int.Parse(Console.ReadLine());\nfor (int i = 1; i <= n; i++) {\n    Console.WriteLine(new string(\'*\', i));\n}'],
+  Go:[
+   'fmt.Println("Hello, CodeGuard!")',
+   'var n int\nfmt.Scan(&n)\ntotal := 0\nfor i := 1; i <= n; i++ {\n    total += i\n}\nfmt.Println(total)',
+   'var n int\nfmt.Scan(&n)\nfor i := 1; i <= n; i++ {\n    for j := 0; j < i; j++ {\n        fmt.Print("*")\n    }\n    fmt.Println()\n}'],
+  PHP:[
+   'echo "Hello, CodeGuard!\\n";',
+   '$n = (int) fgets(STDIN);\n$total = 0;\nfor ($i = 1; $i <= $n; $i++) $total += $i;\necho $total, "\\n";',
+   '$n = (int) fgets(STDIN);\nfor ($i = 1; $i <= $n; $i++) {\n    echo str_repeat("*", $i), "\\n";\n}']
+ }
+ function templateCode(l,i){
+  const body=examples[l][i]
+  const indent=spaces=>body.split('\n').map(line=>' '.repeat(spaces)+line).join('\n')
+  if(l==='Java')return 'public class Main {\n    public static void main(String[] args) {\n'+indent(8)+'\n    }\n}'
+  if(l==='Go')return 'package main\n\nimport "fmt"\n\nfunc main() {\n'+indent(4)+'\n}'
+  if(l==='PHP')return '<?php\n'+body
+  if(l==='C'||l==='C++')return (l==='C'?'#include <stdio.h>':'#include <iostream>\n#include <string>')+'\n\nint main(void) {\n'+indent(4)+'\n    return 0;\n}'
+  return body
+ }
+ const samples=[['Hello world','','Hello, CodeGuard!'],['Sum 1 to n','5','15'],['Star triangle','4','*\n**\n***\n****']]
+ const panel=document.createElement('details')
+ panel.innerHTML='<summary style="cursor:pointer;color:var(--mint);margin-bottom:10px">Code templates</summary><div class="labRow"><select id="sampleLang" aria-label="Template language"></select><select id="sampleTask" aria-label="Example program"></select></div>'
+ tools.before(panel)
+ const row=panel.querySelector('div'),choice=panel.querySelector('#sampleLang'),kind=panel.querySelector('#sampleTask')
+ for(const l of Object.keys(examples))choice.add(new Option(l,l))
+ samples.forEach(([title],i)=>kind.add(new Option(title,i)))
+ const preview=document.createElement('pre')
+ preview.hidden=true
+ panel.after(preview)
+ let original=null,baseline=''
+ const input=el('labInput'),question=el('labQuestion')
+ function resetView(){
+  positions.clear()
+  current=''
+  out.textContent=''
+  el('labSteps').hidden=true
+ }
+ function snapshot(){return JSON.stringify([files,input.value,question.value])}
+ function mayLeave(){
+  return !original||baseline===snapshot()||confirm('Discard example edits? Download project first to keep your code.')
+ }
+ const back=action('sampleBack','Return to project',()=>{
+  if(!original||!mayLeave())return
+  const old=original
+  original=null
+  resetView()
+  files=old.files
+  input.value=old.input
+  question.value=old.question
+  sort.value=old.order
+  draw(old.current,old.entry)
+  preview.hidden=back.hidden=true
+  el('labLoad').disabled=false
+  note('Original project restored.')
+ })
+ back.hidden=true
+ const use=action('sampleTry','Try example',()=>{
+  if(!mayLeave())return
+  if(!original){
+   save()
+   original={files,current,entry:entry.value,input:input.value,question:question.value,order:sort.value}
+  }
+  const l=choice.value,i=+kind.value
+  const name=(l==='Java'?'Main':'main')+'.'+suffix[l]
+  resetView()
+  files={[name]:templateCode(l,i)}
+  input.value=samples[i][1]
+  question.value=''
+  baseline=snapshot()
+  draw(name,name)
+  back.hidden=preview.hidden=false
+  el('labLoad').disabled=true
+  preview.textContent=l+' · '+samples[i][0]+'\nSample input: '+(input.value||'None')+'\nExpected output:\n'+samples[i][2]
+  note('Choose Run project to test this example.')
+ })
+ row.append(use)
+ panel.after(back)
  let timer
  function save(){
   clearTimeout(timer)
+  if(original){state.textContent='Temporary example · Download to keep edits';return}
   if(!current)return
   try{
    sessionStorage.setItem(key,JSON.stringify({files,current,entry:entry.value,order:sort.value}))
@@ -135,6 +242,7 @@
    el('labInput').value=el('stdin').value
    note('Copied the editor into a separate project. Choose a file tab to edit it.')
   }
+  if(!original)choice.value=language(current)||"Python"
   dialog.showModal()
   strip.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'})
  }
@@ -187,6 +295,7 @@
   el('labSteps').hidden=true
   out.textContent=''
   note('Processing '+entry.value+'…')
+  use.disabled=back.disabled=true
   actions.forEach(b=>b.disabled=true)
   try{
    const res=await fetch('/api/lab',{method:'POST',headers:{'Content-Type':'application/json','X-CodeGuard':'local'},body:JSON.stringify(job)})
@@ -198,6 +307,6 @@
     frames=data.frames;step=0;el('labSteps').hidden=false;show()
    }
   }catch(e){note(e.message)}
-  finally{actions.forEach(b=>b.disabled=false)}
+  finally{use.disabled=back.disabled=false;actions.forEach(b=>b.disabled=false)}
  }
 })()
