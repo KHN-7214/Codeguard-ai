@@ -8,6 +8,11 @@ lock=threading.Lock()
 model='qwen2.5-coder:3b'
 suffixes={'JavaScript':'js','TypeScript':'ts','Python':'py','C':'c','C++':'cpp','C#':'cs','Java':'java','Go':'go','PHP':'php'}
 instructions={
+ 'optimize':('Optimize only the entry file. Preserve its language, public interfaces, dependencies, '
+             'input format, output and edge cases. Consider the user goal. Return the entire entry file '
+             'in exactly one fenced code block. No omitted helpers. Explain the bottleneck, '
+             'before and after time and space complexity, tradeoffs, and regression tests. '
+             'If no justified improvement exists, say so. Never invent measured speedups.'),
  'debug':'Debug the code. Explain each error and warning with file and line, prevention tips, corrected code and test cases.',
  'solve':'Solve the problem in the selected language. Give a step-by-step explanation, complete code, tests and complexity.',
  'cost':'Estimate time and auxiliary space complexity. Define variables and assumptions, analyze loops, calls and allocations. State best and worst cases and uncertainty. Explain the reasoning.'
@@ -51,7 +56,7 @@ def ai(job):
     if job['action']!='solve':payload.update(entry=job['entry'],files=job['files'])
     prompt=json.dumps(payload,ensure_ascii=False)
     if len(prompt)>5500:raise ValueError('Shorten the AI request to 5,500 characters including project data.')
-    check = job['language']=='Python' and job['action'] in ('debug','solve')
+    check = job['language']=='Python' and job['action'] in ('debug','solve','optimize')
     if not check:
         return generate(task,prompt)
     task += (' Put the complete solution first in a fenced ```python block. '
