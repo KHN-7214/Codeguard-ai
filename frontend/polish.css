@@ -108,3 +108,24 @@ summary{cursor:pointer}
 #cloudPanel input{display:block;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--text);padding:10px;margin-top:6px;width:min(100%,380px)}
 #cloudPanel .row{flex-wrap:wrap;margin:14px 0}
 #cloudStatus{color:var(--mint);margin-top:12px}
+
+#cloudPanel .backupSummary{display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin:18px 0 8px;padding:16px;background:var(--bg);border-radius:12px}
+.backupSummary>div{flex:1 1 200px}
+.backupSummary meter{display:block;width:100%;height:12px;margin-top:6px;accent-color:var(--mint)}
+#prefs #cloudPanel button{margin:0;min-height:40px;padding:9px 13px;border:1px solid var(--line)}
+#cloudPanel .primary{color:var(--ink)}
+#cloudPanel #backupHint{font-size:12px}
+#cloudUser{margin-top:20px;padding-top:18px;border-top:1px solid var(--line);color:var(--text)}
+#cloudPanel [data-cloud=delete],#cloudStatus.failed{color:var(--red)}
+#cloudPanel summary{cursor:pointer;color:var(--mint);padding-block:10px}
+#cloudPanel[aria-busy] button:disabled{opacity:.65;cursor:progress}
+#cloudStatus{min-height:1.6em}
+#cloudPanel input:focus-visible,summary:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+@media(max-width:600px){
+ #prefs article,#logbook article{padding:16px}
+ #cloudPanel .row{gap:8px}
+ #cloudPanel .row button,.backupSummary button{flex:1 1 auto;justify-content:center;min-height:44px!important}
+ #cloudPanel input{font-size:16px}
+ #logbook article{flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:no-preference){#cloudPanel details[open]>label{animation:entry .18s ease-out}}
