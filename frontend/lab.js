@@ -628,6 +628,8 @@ print(dp[-1][-1])`)
    if(file.size>500000)throw Error()
    const p=file.name.toLowerCase().endsWith('.zip')?await (await archive(file,'application/zip')).json():JSON.parse(await file.text()),names=validateProject(p)
    if(!confirm('Replace the current Lab project with this saved copy?'))return
+   if(original)return note('Return from the example before importing.')
+   if(current&&!checkpoint())return
    resetView();files=p.files;draw(names[0],p.entry);note('Project loaded.')
   }catch{note('Could not read this project file.')}
  }
@@ -1010,6 +1012,65 @@ print(dp[-1][-1])`)
  manage.append(tools)
  explorer.querySelector('details:last-child').append(versionsRow)
  explorer.append(panel,stats)
+ const importer=document.createElement('details')
+ importer.innerHTML='<summary>Import from GitHub</summary><p>Public repositories only. Choose up to 16 supported files. GitHub receives the request from your browser.</p><input type="text" aria-label="Repository" placeholder="owner/repository"><button type="button">List files</button><div class="repoFiles"></div><button type="button" hidden>Import selected</button><p role="status"></p>'
+ explorer.insertBefore(importer,panel)
+ const repoInput=importer.querySelector('input'),[loadRepo,importSelected]=importer.querySelectorAll('button'),repoList=importer.querySelector('.repoFiles'),noticeRepo=importer.querySelector('[role=status]')
+ async function github(url){
+  const response=await fetch(url,{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'})
+  if(!response.ok)throw Error('GitHub returned '+response.status+'. Check the repository and API usage limit.')
+  const reader=response.body.getReader(),chunks=[]
+  let length=0
+  while(true){
+   const {value,done}=await reader.read()
+   if(done)break
+   length+=value.length
+   if(length>3000000){await reader.cancel();throw Error('Repository listing too large. Use a smaller project.')}
+   chunks.push(value)
+  }
+  return JSON.parse(await new Blob(chunks).text())
+ }
+ loadRepo.onclick=async()=>{
+  const repo=repoInput.value.trim().replace(/^https:\/\/github\.com\//,'').replace(/\/$/,'')
+  if(!/^[\w-]+\/[\w.-]+$/.test(repo)||['.','..'].includes(repo.split('/')[1]))return noticeRepo.textContent='Enter owner/repository.'
+  repoList.replaceChildren();importSelected.hidden=true
+  const base='https://api.github.com/repos/'+repo+'/git/'
+  loadRepo.disabled=true;noticeRepo.textContent='Reading project…'
+  try{
+   const data=await github(base+'trees/HEAD?recursive=1')
+   const choices=data.tree.filter(x=>x.type==='blob'&&x.mode!=='120000'&&validName(x.path)&&x.size<=128000&&/^[a-f0-9]{40}$/.test(x.sha)).slice(0,250)
+   for(const item of choices){
+    const label=document.createElement('label'),check=document.createElement('input')
+    check.type='checkbox';label.append(check,' '+item.path);repoList.append(label)
+   }
+   noticeRepo.textContent=choices.length+' eligible files shown (up to 250).'
+   importSelected.hidden=!choices.length
+   importSelected.onclick=async()=>{
+    const chosen=choices.filter((_,i)=>repoList.children[i].firstChild.checked)
+    if(!chosen.length||chosen.length>16||chosen.reduce((n,x)=>n+x.size,0)>128000)return noticeRepo.textContent='Select 1–16 files totaling at most 128 KB.'
+    const entryFile=chosen.find(x=>language(x.path))
+    if(!entryFile)return noticeRepo.textContent='Choose a runnable file.'
+    if(original)return noticeRepo.textContent='Return from the example before importing.'
+    importSelected.disabled=loadRepo.disabled=true
+    try{
+     const next={}
+     for(const item of chosen){
+      const blob=await github(base+'blobs/'+item.sha)
+      if(blob.encoding!=='base64'||blob.size!==item.size)throw Error('Unsupported file.')
+      next[item.path]=new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(blob.content),c=>c.charCodeAt(0)))
+     }
+     validateProject({files:next})
+     if(original||!confirm('Replace this project with '+chosen.length+' files from '+repo+'? Review the files before running.'))return
+     if(current&&!checkpoint())return
+     resetView();files=next;draw(entryFile.path,entryFile.path)
+     noticeRepo.textContent='Imported. Review the code before running.'
+    }catch(e){noticeRepo.textContent=e.message}
+    finally{importSelected.disabled=loadRepo.disabled=false}
+   }
+  }catch(e){noticeRepo.textContent=e.message}
+  finally{loadRepo.disabled=false}
+ }
+
  studioGrid.prepend(explorer)
  function refreshTree(){
   const query=filterFiles.value.toLowerCase()
