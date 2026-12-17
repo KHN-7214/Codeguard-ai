@@ -40,14 +40,20 @@ async def project_zip(request:Request):
             with zipfile.ZipFile(io.BytesIO(body)) as z:
                 items=z.infolist()
                 if len(items)>100 or sum(i.file_size for i in items)>128000:raise ValueError()
+                roots={x.filename.split('/')[0] for x in items if not x.is_dir()}
+                wrapper=next(iter(roots))+'/' if len(roots)==1 else ''
+                unwrap=bool(wrapper and re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,100}/',wrapper)
+                            and not valid_path(wrapper+'main.py')
+                            and all(x.filename.startswith(wrapper) for x in items if not x.is_dir()))
                 for item in items:
                     if item.is_dir():continue
                     if item.compress_type not in (0,8) or item.flag_bits & 1:raise ValueError()
-                    n=item.filename
+                    n=item.filename[len(wrapper):] if unwrap else item.filename
                     if not valid_path(n) or n in files or len(files)>=16:raise ValueError()
                     files[n]=z.read(item).decode('utf-8-sig')
             if not files:raise ValueError()
-            return {'files':files,'entry':next(iter(files))}
+            entry=next((n for n in files if n.rsplit('.',1)[-1] in suffixes.values()),next(iter(files)))
+            return {'files':files,'entry':entry}
         project=json.loads(body)
         files=project['files']
         if not isinstance(files,dict) or not 1<=len(files)<=16:raise ValueError()
