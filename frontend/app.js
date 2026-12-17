@@ -163,6 +163,7 @@ const endpoint=document.querySelector('meta[name=python-api]').content
 engine.textContent='Analyze code uses the local FastAPI server for Python. Other languages use browser rules. Analysis never runs code. JavaScript, TypeScript, Python, C and C++ run in a separate browser worker. C and C++ use the JSCPP educational subset. Python execution supports the Skulpt subset of Python 3.'
 const scoreBox=document.createElement('div')
 scoreBox.style.cssText='display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)'
+scoreBox.id='checkSummary'
 scoreBox.hidden=true
 document.getElementById('studio').querySelector('.intro').after(scoreBox)
 function showScore(state){
@@ -180,7 +181,36 @@ function showScore(state){
  summary.style.cursor='pointer'
  details.style.flex='1 1 180px'
  details.append(summary,formula)
- scoreBox.append(label,details)
+ const ring=document.createElement('span')
+ ring.className='checkRing'
+ ring.style.setProperty('--value',score+'%')
+ ring.setAttribute('aria-hidden','true')
+ scoreBox.append(ring,label,details)
+ const findings=issues.filter(x=>x.type!=='Info').sort((a,b)=>a.n-b.n)
+ if(findings.length){
+  let index=-1
+  const controls=document.createElement('div')
+  controls.className='findingControls'
+  const output=document.createElement('span')
+  output.setAttribute('aria-live','polite')
+  output.textContent=findings.length+' to review'
+  for(const [delta,title] of [[-1,'Previous finding'],[1,'Next finding']]){
+   const btn=document.createElement('button')
+   btn.textContent=delta<0?'↑':'↓'
+   btn.title=title
+   btn.setAttribute('aria-label',title)
+   btn.onclick=()=>{
+    index=(index<0?(delta<0?findings.length-1:0):(index+delta+findings.length)%findings.length)
+    const issue=findings[index]
+    output.textContent=(index+1)+' / '+findings.length+' · Line '+(issue.n+1)
+    output.title=issue.title
+    jump(issue.n)
+   }
+   controls.append(btn)
+  }
+  controls.prepend(output)
+  scoreBox.append(controls)
+ }
  const text=['CodeGuard AI · '+report.language,report.date,label.textContent,formula,errors+' errors · '+warnings+' warnings',
  ...report.findings.map(f=>['Line '+f.line+' · '+f.severity+' · '+f.title,f.explanation,f.tip].filter(Boolean).join('\n'))].join('\n\n')
  for(const ext of ['txt','json']){
@@ -293,17 +323,37 @@ function openFile(x){
  previous=[];code.value=x.src;lang.value=x.l;analyze();location.hash='workspace'
 }
 function renderFiles(container,files,persistent){
+ const bar=document.getElementById(persistent?'projectTools':'historyTools')
+ bar.hidden=!files.length
+ if(!bar.children.length){
+  bar.className='libraryTools'
+  bar.innerHTML='<input type="search" aria-label="Search names and code" placeholder="Search names or code…"><select aria-label="Filter language"><option value="">All languages</option></select><select aria-label="Sort results"><option>Newest first</option><option>Oldest first</option><option>Name A–Z</option></select><span role="status"></span>'
+  for(const name of Object.keys(languages))bar.children[1].add(new Option(name,name))
+  bar.oninput=()=>renderFiles(container,persistent?snapshots:saved,persistent)
+ }
+ const [search,filter,sort,counter]=bar.children
+ const q=search.value.trim().toLowerCase()
+ const matches=files.filter(x=>(!filter.value||x.l===filter.value)&&(!q||(x.name||'').toLowerCase().includes(q)||x.src.toLowerCase().includes(q)))
+ if(sort.selectedIndex===1)matches.reverse()
+ if(sort.selectedIndex===2)matches.sort((a,b)=>String(a.name||a.src).localeCompare(String(b.name||b.src)))
+ counter.textContent=matches.length+' of '+files.length
  container.replaceChildren()
  if(!files.length && !persistent){container.innerHTML='<p>Run a check to start your session history.</p>';return}
  if(!files.length)container.innerHTML='<article><h3>No saved projects yet</h3><p>Open the workspace and choose Save to keep a copy of your code here.</p><button onclick="location.hash=\x27workspace\x27">Go to workspace →</button></article>'
- files.forEach((x,i)=>{
+ if(files.length&&!matches.length){
+  const reset=document.createElement('button')
+  reset.textContent='No matches · Clear filters'
+  reset.onclick=()=>{search.value=filter.value='';bar.oninput();search.focus()}
+  container.append(reset)
+ }
+ matches.forEach(x=>{
  let a=document.createElement('article')
  a.innerHTML='<div><em></em><h3></h3><p></p></div><div class=row><button>'+(persistent?'Open':'Restore')+' →</button></div>'
  a.querySelector('em').textContent=x.l
  a.querySelector('h3').textContent=x.name||x.src.trim().slice(0,50)
  a.querySelector('p').textContent=x.time+' · '+x.src.split('\n').length+' lines'
  a.querySelector('button').onclick=()=>openFile(x)
- if(persistent){let del=document.createElement('button');del.textContent='Delete';del.style.color='var(--red)';del.onclick=()=>{if(confirm('Delete this saved snapshot?')){const next=snapshots.filter((_,idx)=>idx!==i);try{saveSetting('cgSnapshots',JSON.stringify(next));snapshots=next;route()}catch{toast('Could not delete this snapshot')}}};a.lastChild.append(del)}
+ if(persistent){let del=document.createElement('button');del.textContent='Delete';del.style.color='var(--red)';del.onclick=()=>{if(confirm('Delete this saved snapshot?')){const next=snapshots.filter(item=>item!==x);try{saveSetting('cgSnapshots',JSON.stringify(next));snapshots=next;route()}catch{toast('Could not delete this snapshot')}}};a.lastChild.append(del)}
  container.append(a)
  })
 }
