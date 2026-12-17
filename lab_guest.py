@@ -26,7 +26,13 @@ def execute(job):
         'PHP': [['php',entry]],
         'C#': [['dotnet','build','--disable-build-servers','-v:q'],['dotnet','bin/Debug/net8.0/Lab.dll']]
     }
-    resource.setrlimit(resource.RLIMIT_FSIZE,(41943040,41943040))
+    # .NET can reserve large sparse runtime files. Docker still bounds
+    # actual storage via tmpfs and the container memory limit.
+    cap = (4 << 30) if lang == 'C#' else (40 << 20)
+    hard = resource.getrlimit(resource.RLIMIT_FSIZE)[1]
+    if hard != resource.RLIM_INFINITY:
+        cap = min(cap, hard)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (cap, cap))
     if job['action']=='trace':
         return trace(entry,job['input'])
     import tempfile
@@ -37,7 +43,11 @@ def execute(job):
             raw=out.read(65537)
             text=raw[:65536].decode(errors='replace')+('\n[Output truncated]' if len(raw)>65536 else '')
             if result.returncode:
-                return dict(output=text,error='Exited with status '+str(result.returncode))
+                import signal
+                stage = 'Build' if argv is not commands[lang][-1] else 'Run'
+                if result.returncode == -signal.SIGXFSZ:
+                    return dict(output=text,error=f'{stage} exceeded the file size limit ({cap >> 20} MiB).')
+                return dict(output=text,error=f'{stage} exited with status {result.returncode}')
     return dict(output=text,error='')
 
 def trace(entry,stdin):
