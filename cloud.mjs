@@ -23,7 +23,34 @@ function validate(data){
  for(const item of [...data.history,...JSON.parse(data.cgSnapshots||'[]')]){
   if(typeof item.src!=='string'||!Object.hasOwn(languages,item.l))throw Error('Invalid code snapshot')
  }
- if(data.lab!==null&&typeof data.lab!=='string')throw Error('Invalid Lab draft')
+ for(const item of JSON.parse(data.cgActivity||'[]')){
+  if(!item||!Number.isFinite(item.time)||!Number.isInteger(item.count)||!Object.hasOwn(languages,item.language))throw Error('Invalid activity')
+ }
+ if(data.history.length>20||![null,'14','16','18','20'].includes(data.cgSize))throw Error('Invalid history or font size')
+ for(const flag of [data.cgLight,data.cgCompact])if(![null,'true','false'].includes(flag))throw Error('Invalid display setting')
+ if(data.cgWidth!==null&&!Number.isFinite(Number(data.cgWidth)))throw Error('Invalid editor width')
+ if(data.lab!==null){
+  const draft=JSON.parse(data.lab)
+  if(!draft?.files||Array.isArray(draft.files)||typeof draft.files!=='object'||!Object.hasOwn(draft.files,draft.current)||Object.values(draft.files).some(x=>typeof x!=='string'))throw Error('Invalid Lab draft')
+ }
+}
+function localSummary(){
+ const body=snapshot(),bytes=new TextEncoder().encode(JSON.stringify(body)).length
+ const count=JSON.parse(body.cgSnapshots||'[]').length
+ el('backupSize').textContent=count+' saved project'+(count===1?'':'s')+' · '+Math.ceil(bytes/1000)+' / 950 KB'
+ el('backupMeter').value=bytes
+ el('backupHint').textContent=bytes>950000?'Cloud limit exceeded. Download a local copy.':'Keep the JSON file private. It contains your code.'
+ return body
+}
+el('exportLocal').onclick=()=>{
+ try{
+  const file=new Blob([JSON.stringify(localSummary(),null,2)],{type:'application/json'})
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(file)
+  link.download='codeguard-'+new Date().toISOString().replaceAll(':','-')+'.json'
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+ }catch{status.textContent='Cannot read local storage. Download individual files from Workspace.'}
 }
 function apply(data){
  validate(data)
@@ -35,6 +62,25 @@ function apply(data){
  else sessionStorage.setItem('cg.lab.draft.v1',data.lab)
  sessionStorage.setItem('cg.restored.history',JSON.stringify(data.history))
 }
+function restore(body){
+ validate(body)
+ const old=snapshot()
+ try{apply(body)}catch(e){apply(old);throw e}
+ window.cgRestoring=true
+ location.reload()
+ return 'Restoring…'
+}
+el('importLocal').onclick=()=>el('backupFile').click()
+el('backupFile').onchange=()=>run(async()=>{
+ const file=el('backupFile').files[0]
+ el('backupFile').value=''
+ if(!file)return
+ if(file.size>16000000)throw Error('Choose a CodeGuard JSON file under 16 MB.')
+ const body=JSON.parse(await file.text())
+ validate(body)
+ if(!confirm('Replace local projects, Lab draft, settings and history with this JSON backup? Save current changes first.'))return 'Restore cancelled.'
+ return restore(body)
+})
 function check(result){
  if(result.error)throw Error(result.error.message||'Cloud request failed')
  return result.data
@@ -49,7 +95,7 @@ async function session(){
  el('cloudUser').textContent=id?'Signed in as '+data.user.email:'Guest · your work stays in this browser'
  return id
 }
-window.cgToken=async()=>{
+window.cgAccountToken=async()=>{
  if(!await session())throw Error('Sign in through Settings for remote execution and AI.')
  return neon().auth.getJWTToken()
 }
@@ -83,7 +129,7 @@ async function perform(op){
  const remote=await readCloud()
  if(op==='status')return remote?'Cloud copy v'+remote.revision+' · '+new Date(remote.updated_at).toLocaleString():'No cloud copy yet.'
  if(op==='push'){
-  const body=snapshot()
+  const body=localSummary()
   validate(body)
   if(new TextEncoder().encode(JSON.stringify(body)).length>950000)throw Error('Backup exceeds 950 KB. Export large files separately.')
   if(remote&&revision!==null&&revision!==remote.revision)throw Error('The cloud copy changed. Restore it or reload before replacing it.')
@@ -96,12 +142,9 @@ async function perform(op){
  }
  if(!remote)throw Error('No cloud copy yet.')
  if(op==='pull'){
+  validate(remote.payload)
   if(!confirm('Replace local projects, Lab draft, preferences and history with cloud version '+remote.revision+'? Save any unsaved editor text first. The page will reload.'))return 'Restore cancelled.'
-  const old=snapshot()
-  try{apply(remote.payload)}catch(e){apply(old);throw e}
-  window.cgRestoring=true
-  location.reload()
-  return 'Restoring…'
+  return restore(remote.payload)
  }
  if(op==='delete'&&confirm('Permanently delete your cloud backup? Your local copy will remain.')){
   check(await neon().from('cg_workspace').delete().eq('owner_id',owner).eq('revision',remote.revision).select('revision').single())
@@ -117,13 +160,18 @@ async function run(action){
  status.textContent='Connecting…'
  const buttons=panel.querySelectorAll('button')
  buttons.forEach(b=>b.disabled=true)
+ status.classList.remove('failed')
+ panel.setAttribute('aria-busy','true')
  try{status.textContent=await action()||''}
- catch(e){status.textContent=e.message||'Cloud unavailable. Guest mode is still available.'}
- finally{buttons.forEach(b=>b.disabled=false);busy=false}
+ catch(e){status.classList.add('failed');status.textContent=e.message||'Cloud unavailable. Guest mode is still available.'}
+ finally{panel.removeAttribute("aria-busy");buttons.forEach(b=>b.disabled=false);busy=false}
 }
 panel.querySelectorAll('[data-cloud]').forEach(b=>b.onclick=()=>run(()=>perform(b.dataset.cloud)))
 function refresh(){
- if(location.hash==='#settings')run(async()=>{await session();return ''})
+ if(location.hash==='#settings'){
+  try{localSummary()}catch{el('backupHint').textContent='Browser storage is unavailable.'}
+  run(async()=>{await session();return ''})
+ }
 }
 window.addEventListener('hashchange',refresh)
 refresh()
