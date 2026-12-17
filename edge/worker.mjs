@@ -29,8 +29,8 @@ export default {
    const key=request.headers.get('CF-Connecting-IP')||'unknown'
    if(!(await (path==='/api/lab'?env.LAB_LIMIT:env.API_LIMIT).limit({key})).success)return reject('Please retry in one minute.',429)
   }else if(!['GET','HEAD'].includes(request.method))return reject('Method blocked',405)
-  if(!api&&!['/','/health','/index.html','/favicon.ico','/guard.svg'].includes(path)&&!/^\/[\w-]+\.(css|js)$/.test(path))return reject('Unknown route',404)
-  const cacheable=request.method==='GET'&&/^\/[\w-]+\.(css|js)$/.test(path)&&!url.search
+  if(!api&&!['/','/health','/index.html','/favicon.ico','/guard.svg','/manifest.webmanifest','/app-icon.svg'].includes(path)&&!/^\/[\w-]+\.(css|js)$/.test(path))return reject('Unknown route',404)
+  const cacheable=path!=='/sw.js'&&request.method==='GET'&&/^\/[\w-]+\.(css|js)$/.test(path)&&!url.search
   if(cacheable){
    const cached=await caches.default.match(url.href)
    if(cached)return cached
