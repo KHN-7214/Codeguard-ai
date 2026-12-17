@@ -1,0 +1,12 @@
+{
+  "name": "codeguard-gateway",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-01-10",
+  "workers_dev": true,
+  "preview_urls": false,
+  "ai": {"binding":"AI"},
+  "ratelimits": [
+    {"name":"API_LIMIT","namespace_id":"8271","simple":{"limit":60,"period":60}},
+    {"name":"LAB_LIMIT","namespace_id":"8272","simple":{"limit":8,"period":60}}
+  ]
+}
