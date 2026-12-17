@@ -5,6 +5,39 @@ const neon=()=>client??=createClient(config)
 const el=id=>document.getElementById(id)
 const panel=el('cloudPanel'),status=el('cloudStatus')
 let owner=null, revision=null
+el('cloudLogin').insertAdjacentHTML('beforeend','<details><summary>Forgot password?</summary><p>Enter your email above and request a recovery code.</p><button data-cloud="recover">Send recovery code</button><label>Recovery code<input id="recoveryOtp" autocomplete="one-time-code"></label><label>New password<input type="password" id="newPassword" autocomplete="new-password"></label><button data-cloud="reset">Reset password</button></details>')
+el('cloudTools').insertAdjacentHTML('beforeend','<details><summary>Profile & privacy</summary><label>Display name<input id="profileName" maxlength="64" autocomplete="nickname"></label><button data-cloud="profile">Update name</button><p>Delete your cloud backup separately first. Account deletion depends on the provider and may require email verification. Local copies remain on this browser.</p><label>Current password<input type="password" id="deletePassword" autocomplete="current-password"></label><button data-cloud="remove">Request account deletion</button></details><label><input style="display:inline;width:auto" id="autoBackup" type="checkbox"> Automatically upload changes in this tab</label><p>Upload your first backup manually. While this tab is visible, changed saved data including the Lab draft will upload every 60 seconds. Other tabs in this browser share saved projects. Conflicts stop automatic uploads.</p>')
+let autoOwner=null,baseline=null
+function stopBackup(){
+ autoOwner=null
+ el('autoBackup').checked=false
+}
+el('autoBackup').onchange=()=>{
+ if(!el('autoBackup').checked){stopBackup();return}
+ if(!owner||!revision||baseline===null){
+  stopBackup();status.textContent='Upload a backup manually first.';return
+ }
+ if(!confirm('Enable automatic uploads of saved projects, activity, Lab draft and settings for '+el('cloudUser').textContent+' until this tab closes or reloads?')){stopBackup();return}
+ autoOwner=owner
+}
+setInterval(()=>{
+ if(!autoOwner||busy||document.hidden)return
+ run(async()=>{
+  try{
+   const body=snapshot()
+   const encoded=JSON.stringify(body)
+   if(encoded===baseline)return status.textContent
+   validate(body)
+   if(new TextEncoder().encode(encoded).length>950000)throw Error('Backup exceeds 950 KB.')
+   const expected=autoOwner,version=revision
+   if(!await session()||expected!==owner||expected!==autoOwner||version!==revision)throw Error('Account changed.')
+   const updated=check(await neon().from('cg_workspace').update({payload:body}).eq('owner_id',expected).eq('revision',version).select('revision').single())
+   baseline=encoded;revision=updated.revision
+   return 'Automatically uploaded version '+revision+'.'
+  }catch(e){stopBackup();throw Error('Automatic backup paused. Check the cloud version. '+e.message)}
+ })
+},60000)
+
 const fields=['cgSnapshots','cgActivity','cg.practice.v1','cgLight','cgSize','cgCompact','cgWidth']
 function snapshot(){
  const data={}
@@ -88,7 +121,8 @@ function check(result){
 async function session(){
  const data=check(await neon().auth.getSession())
  const id=data?.user?.id||null
- if(owner!==id)revision=null
+ if(owner!==id){revision=null;baseline=null;stopBackup();el('deletePassword').value=''}
+ if(id&&document.activeElement!==el('profileName'))el('profileName').value=data.user.name||''
  owner=id
  el('cloudLogin').hidden=!!id
  el('cloudTools').hidden=!id
@@ -105,6 +139,18 @@ async function readCloud(withPayload){
 }
 const email=()=>el('cgEmail').value.trim()
 async function perform(op){
+ if(op==='recover'||op==='reset'){
+  if(!email()||!el('cgEmail').checkValidity())throw Error('Enter a valid email above.')
+  if(op==='recover'){
+   check(await neon().auth.emailOtp.sendVerificationOtp({email:email(),type:'forget-password'}))
+   return 'If your email is registered, check your inbox for a code.'
+  }
+  const password=el('newPassword').value,otp=el('recoveryOtp').value.trim()
+  if(password.length<8||!otp)throw Error('Enter the recovery code and a password of at least eight characters.')
+  try{check(await neon().auth.emailOtp.resetPassword({email:email(),otp,password}))}
+  finally{el('newPassword').value=el('recoveryOtp').value=''}
+  return 'Password reset. Sign in with the new password.'
+ }
  if(op==='resend'){
   if(!email()||!el('cgEmail').checkValidity())throw Error('Enter a valid email address.')
   check(await neon().auth.emailOtp.sendVerificationOtp({email:email(),type:'email-verification'}))
@@ -130,14 +176,33 @@ async function perform(op){
   return await session()?'Signed in. Choose when to sync.':'Email verified. Sign in to continue.'
  }
  if(op==='logout'){
+  stopBackup();el('deletePassword').value=''
   check(await neon().auth.signOut())
   await session()
   el('cgEmail').value=''
   return 'Signed out. Local files remain on this device.'
  }
+ const proposedName=el('profileName').value.trim()
  const prior=owner
  if(!await session()||prior!==owner)throw Error('Account changed. Check the signed-in email and try again.')
+ if(op==='profile'){
+  const name=proposedName
+  if(!name)throw Error('Enter a display name.')
+  check(await neon().auth.updateUser({name}))
+  return 'Display name updated.'
+ }
  const remote=await readCloud(op==='pull')
+ if(op==='remove'){
+  const password=el('deletePassword').value
+  el('deletePassword').value=''
+  if(remote)throw Error('Download and delete the cloud backup first.')
+  if(!password)throw Error('Enter your current password.')
+  if(!confirm('Permanently delete the signed-in account? This cannot be undone.'))return 'Cancelled.'
+  stopBackup()
+  const result=check(await neon().auth.deleteUser({password}))
+  await session()
+  return result?.message==='User deleted'?'Account deleted.':'Request submitted. Check your email for any required confirmation.'
+ }
  if(op==='status'&&revision===null&&remote)revision=remote.revision
  if(['push','delete'].includes(op)&&revision!==null&&remote?.revision!==revision)
   throw Error('The cloud copy changed. Download your local JSON first, then restore the latest copy or reload to replace it.')
@@ -151,7 +216,7 @@ async function perform(op){
   const table=neon().from('cg_workspace')
   const request=remote?table.update({payload:body}).eq('owner_id',owner).eq('revision',remote.revision):table.insert({payload:body})
   const result=check(await request.select('revision').single())
-  revision=result.revision
+  revision=result.revision;baseline=JSON.stringify(body)
   return 'Uploaded version '+revision+'.'
  }
  if(!remote)throw Error('No cloud copy yet.')
@@ -162,7 +227,7 @@ async function perform(op){
  }
  if(op==='delete'&&confirm('Permanently delete your cloud backup? Your local copy will remain.')){
   check(await neon().from('cg_workspace').delete().eq('owner_id',owner).eq('revision',remote.revision).select('revision').single())
-  revision=null
+  revision=null;baseline=null;stopBackup()
   return 'Cloud copy deleted.'
  }
  return 'Cancelled.'
