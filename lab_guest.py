@@ -123,9 +123,12 @@ def execute(job):
         if lang=='JavaScript':return js_trace(entry,job['input'],env)
         return trace(entry,job['input'])
     import tempfile
+    import time
     for argv in commands[lang]:
         with tempfile.TemporaryFile() as out:
+            started=time.perf_counter()
             result=subprocess.run(argv,env=env,input=job['input'].encode(),stdout=out,stderr=out)
+            elapsed=round((time.perf_counter()-started)*1000,2)
             out.seek(0)
             raw=out.read(65537)
             text=raw[:65536].decode(errors='replace')+('\n[Output truncated]' if len(raw)>65536 else '')
@@ -136,7 +139,7 @@ def execute(job):
                     limit = 'inherited' if cap == resource.RLIM_INFINITY else f'{cap >> 20} MiB'
                     return dict(output=text,error=f'{stage} received SIGXFSZ (file limit: {limit}).')
                 return dict(output=text,error=f'{stage} exited with status {result.returncode}')
-    return dict(output=text,error='')
+    return dict(output=text,error='',programMs=elapsed,peakKiB=resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)
 
 def trace(entry,stdin):
     import io, contextlib, runpy
