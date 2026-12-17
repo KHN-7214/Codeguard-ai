@@ -11,3 +11,7 @@
 .labGrid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
 .labGrid>div{min-width:0}
 @media(max-width:800px){.labGrid{grid-template-columns:1fr}}
+#fileStrip{display:flex;gap:5px;overflow-x:auto;padding:3px 1px 0;border-bottom:1px solid var(--line)}
+#fileStrip button{flex:none;max-width:220px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:8px 8px 0 0;font:13px monospace;color:var(--mut);padding:10px 13px}
+#fileStrip button[aria-pressed=true]{color:var(--mint);background:var(--bg);border-bottom:2px solid var(--mint)}
+#draftState{font-size:12px;color:var(--mut);padding:8px 0 3px}
