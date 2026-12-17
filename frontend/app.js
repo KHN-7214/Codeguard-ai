@@ -34,7 +34,7 @@ if(temporary){
   saveLocation.textContent=projectLocation.textContent
   temporaryNotice.hidden=false
 }
-const icons={dashboardBtn:'M3 20V9h4v11zM10 20V4h4v16zM17 20v-7h4v7z',fold:'M3 4h18v16H3zM9 4v16M16 9l-3 3 3 3',quick:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',save:'M4 3h13l4 4v14H3V3zM8 3v6h8V3M8 21v-7h8v7',projects:'M2 5h8l2 3h10v12H2z',settings:'M4 7h5m4 0h7M4 17h9m4 0h3M9 5h4v4H9zM13 15h4v4h-4z',workspace:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',historyBtn:'M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2',theme:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',upload:'M12 16V3m-5 5 5-5 5 5M3 15v5h18v-5',run:'M6 3v18l15-9Z',source:'M7 6l-6 6 6 6m10-12 6 6-6 6M14 3l-4 18',copy:'M8 8h13v13H8zM4 16H3V3h13v1',download:'M12 3v13m-5-5 5 5 5-5M3 17v4h18v-4',clearBtn:'M3 6h18M9 6V3h6v3M5 6l2 15h10l2-15M10 10v7m4-7v7',results:'M2 12h5l4-9 4 18 3-9h4',Error:'M12 3a9 9 0 1 0 .01 0M12 8v5m0 3v.1',Warning:'M12 3 1 21h22ZM12 10v4m0 3v.1',Info:'M12 3a9 9 0 1 0 .01 0M12 11v5m0-9v.1',fix:'M5 19 17 7l2 2L7 21zM6 3v6M3 6h6M19 15v6m-3-3h6'}
+const icons={visualBtn:'M9 3h6v5H9zM12 8v4M5 16v-4h14v4M2 16h6v5H2zM16 16h6v5h-6z',dashboardBtn:'M3 20V9h4v11zM10 20V4h4v16zM17 20v-7h4v7z',fold:'M3 4h18v16H3zM9 4v16M16 9l-3 3 3 3',quick:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',save:'M4 3h13l4 4v14H3V3zM8 3v6h8V3M8 21v-7h8v7',projects:'M2 5h8l2 3h10v12H2z',settings:'M4 7h5m4 0h7M4 17h9m4 0h3M9 5h4v4H9zM13 15h4v4h-4z',workspace:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',historyBtn:'M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2',theme:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',upload:'M12 16V3m-5 5 5-5 5 5M3 15v5h18v-5',run:'M6 3v18l15-9Z',source:'M7 6l-6 6 6 6m10-12 6 6-6 6M14 3l-4 18',copy:'M8 8h13v13H8zM4 16H3V3h13v1',download:'M12 3v13m-5-5 5 5 5-5M3 17v4h18v-4',clearBtn:'M3 6h18M9 6V3h6v3M5 6l2 15h10l2-15M10 10v7m4-7v7',results:'M2 12h5l4-9 4 18 3-9h4',Error:'M12 3a9 9 0 1 0 .01 0M12 8v5m0 3v.1',Warning:'M12 3 1 21h22ZM12 10v4m0 3v.1',Info:'M12 3a9 9 0 1 0 .01 0M12 11v5m0-9v.1',fix:'M5 19 17 7l2 2L7 21zM6 3v6M3 6h6M19 15v6m-3-3h6'}
 const svg=k=>'<svg viewBox="0 0 24 24"><path d="'+icons[k]+'"/></svg>'
 for(let k in icons)document.getElementById(k)?.insertAdjacentHTML('afterbegin',svg(k))
 const languages={JavaScript:'js',Python:'py',TypeScript:'ts',Java:'java',C:'c','C++':'cpp','C#':'cs',Go:'go',PHP:'php',JSON:'json'}
@@ -229,7 +229,7 @@ const example=code.value
 let snapshots=readList('cgSnapshots')
 const pythonSamples=['0','b'].map(d=>'def calculate(a, b):\n    return a / '+d+'\n\nprint(calculate(10, 2))')
 let activity=readList('cgActivity')
-const views={dashboard:overviewPage,workspace:studio,projects:library,history:timeline,settings:prefs,home:landing}
+const views={dashboard:overviewPage,workspace:studio,visualizer:visualPage,projects:library,history:timeline,settings:prefs,home:landing}
 function route(){
  const key=Object.hasOwn(views,location.hash.slice(1))?location.hash.slice(1):'home'
  document.body.dataset.page=key
@@ -291,7 +291,7 @@ tryDemo.onclick=()=>{
  if(code.value && code.value!==example && !confirm('Replace the current editor contents with the example?'))return
  openFile({src:'def calculate(a, b):\n    return a / '+divisor.textContent+'\n\nprint(calculate(10, 2))',l:'Python'})
 }
-for(const key of ['home','dashboard','workspace','projects','history','settings']){
+for(const key of ['home','dashboard','workspace','visualizer','projects','history','settings']){
  const button=document.createElement('button')
  button.textContent=key[0].toUpperCase()+key.slice(1)
  button.onclick=()=>{palette.close();location.hash=key}

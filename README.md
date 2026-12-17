@@ -77,3 +77,13 @@ Expect differences from GCC, especially with strings, complex pointers, numeric 
 Open Console or select Edit input. Change values, then click Run again or press Ctrl + Enter in the input box. This reruns the same editor contents without reloading the page. C and C++ read the full input before running. For missing input, the console returns focus to the input field.
 
 On localhost with cross-origin isolation, Python input() and JavaScript prompt()/readline() support Ask for more input during a run. It defaults on for Python and off for JavaScript so existing read-until-EOF loops still finish. After prefilled lines run out, enter a line and press Enter, or choose End input. The two-second execution timer pauses while waiting. A prompt expires after two minutes. Limits are 100 prompts and 4,096 characters per response, subject to the total input cap. Responses are for that run only. Where the option is unavailable, prefill input and use Run again.
+
+## Algorithm visualizer
+
+Open #visualizer and choose one of ten built-in examples. Edit the data, then use Play, Back, Next or the timeline. No account is required. The screen illustrates the built-in algorithms independently of the workspace editor.
+
+- Sorts and trees accept up to 18 integers from −999 to 999. Binary trees fill by level. BST duplicates go right.
+- For a stack, queue or linked list, enter numbers to add and a standalone minus sign to remove. Lists append at the tail and remove at the head.
+- Enter an undirected graph as A-B:4, A-C:2, B-D. Use up to 10 nodes and 14 edges. BFS and DFS visit reachable nodes in input neighbor order, ignoring weights.
+
+Run `node visual-tests.mjs` with Node 24 to check algorithm traces.

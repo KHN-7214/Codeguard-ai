@@ -1,0 +1,18 @@
+#visualPage{width:92%;max-width:1100px;margin:36px auto;line-height:1.5}
+#visualPage h1{margin:0;font-size:clamp(25px,3vw,34px);letter-spacing:-1px}
+#visualPage p{margin:6px 0 16px;color:var(--mut)}
+.viz-box{padding:clamp(12px,2vw,24px);border:1px solid var(--line);background:var(--panel);border-radius:16px}
+.viz-row{display:flex;align-items:end;flex-wrap:wrap;gap:10px}
+.viz-row label{font-weight:600;min-width:0}
+.viz-row input,.viz-row select{display:block;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px;width:100%;margin-top:5px}
+.viz-row select{width:auto;max-width:100%}
+.viz-row button,.viz-row select,.viz-row input{height:40px}
+.viz-row input[type=range]{flex:1 1 120px;accent-color:var(--mint);cursor:pointer;padding:0}
+.viz-stage{overflow:auto;max-height:47vh;border-radius:10px;background:radial-gradient(var(--line) 1px,transparent 1px) 0 0/20px 20px,var(--bg);margin-bottom:16px}
+.viz-stage svg{display:block;width:100%;height:auto;max-width:720px;margin:auto;stroke:none;text-anchor:middle;font:bold 15px monospace}
+.viz-stage g{transition:transform .24s ease}
+.viz-note{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}
+.viz-note strong{color:var(--mint);margin-right:10px}
+#visualPage [role=alert]{color:var(--red)}
+@media(prefers-reduced-motion:reduce){.viz-stage g{transition:none}}
+@media(max-width:1199px){nav{overflow-x:auto;margin-left:0;gap:3px}nav button{white-space:nowrap;flex-shrink:0}}

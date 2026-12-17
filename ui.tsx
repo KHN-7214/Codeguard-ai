@@ -1,3 +1,4 @@
+import "./visualizer"
 import './editor'
 // @ts-expect-error Local JS module has standalone Node regression tests.
 import {scanScript} from './analyze.mjs'
