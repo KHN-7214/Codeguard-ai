@@ -696,6 +696,18 @@ print(dp[-1][-1])`)
  }
  const target=el('labTarget'),conversation=el('labConversation')
  for(const lang of Object.keys(suffix))target.add(new Option(lang,lang))
+ conversation.setAttribute('role','log')
+ conversation.setAttribute('aria-label','Project conversation')
+ const prompts=document.createElement('div')
+ prompts.className='chatPrompts'
+ for(const [label,prompt] of [['Explain','Walk me through this project with a small example.'],['Find edge cases','Which boundary cases could break this code? Give inputs and expected outputs.'],['Give a hint','Give me one debugging hint without revealing the full solution.']]){
+  prompts.append(action('prompt'+prompts.childElementCount,label,()=>{
+   if(question.value.trim()&&!confirm('Replace your current question?'))return
+   question.value=prompt
+   question.focus()
+  }))
+ }
+ assistant.querySelector('p').after(prompts)
  let thread=[],chatVersion=0
  function forgetChat(){
   chatVersion++
@@ -706,9 +718,41 @@ print(dp[-1][-1])`)
  function appendChat(job,text){
   thread.push({question:job.question.slice(0,300),answer:text.slice(0,600)})
   thread=thread.slice(-3)
-  const turn=document.createElement('pre')
-  turn.textContent='You · '+job.question+'\n\nAssistant · '+text
+  const turn=document.createElement('div')
+  turn.className='chatTurn'
+  const user=document.createElement('div')
+  user.textContent=job.question
+  const reply=document.createElement('div')
+  user.className='chatQuestion'
+  reply.className='chatReply'
+  const heading=document.createElement('strong')
+  heading.textContent='CodeGuard AI'
+  reply.append(heading)
+  const addText=value=>{
+   if(!value.trim())return
+   const prose=document.createElement('div')
+   prose.textContent=value.trim()
+   reply.append(prose)
+  }
+  let cursor=0
+  for(const block of text.matchAll(/^```[^\n]*\n([\s\S]*?)^```[ \t]*\r?$/gm)){
+   addText(text.slice(cursor,block.index))
+   const snippet=document.createElement('pre')
+   snippet.textContent=block[1]
+   const copy=document.createElement('button')
+   copy.textContent='Copy code'
+   copy.onclick=async()=>{
+    try{await navigator.clipboard.writeText(block[1]);copy.textContent='Copied'}
+    catch{copy.textContent='Select code to copy'}
+    setTimeout(()=>copy.textContent='Copy code',1800)
+   }
+   reply.append(copy,snippet)
+   cursor=block.index+block[0].length
+  }
+  addText(text.slice(cursor))
+  turn.append(user,reply)
   conversation.append(turn)
+  turn.scrollIntoView({block:"nearest"})
   if(conversation.childElementCount>3)conversation.firstChild.remove()
  }
  const attachment=action('aiDownload','Save generated code',()=>{})
@@ -859,7 +903,8 @@ print(dp[-1][-1])`)
    if(!res.ok)throw Error(data.detail)
    note(job.entry+' · '+btn.textContent+' · '+data.ms+' ms including startup'+(data.error?' · Stopped':' · Finished'))
    out.textContent=[data.output,data.error,data.error&&hint(data.output+' '+data.error)].filter(Boolean).join('\n')||'No output'
-   if(action==='chat'&&version===chatVersion&&!data.error){appendChat(job,data.output);if(question.value===job.question)question.value=''}
+   if(action==='chat'&&version!==chatVersion){out.textContent='';note('Conversation cleared.');return}
+   if(action==='chat'&&!data.error){appendChat(job,data.output);out.textContent='';if(question.value===job.question)question.value=''}
    if(['translate','tests','document'].includes(action))generatedFile(job,data)
    if(action==='run'&&!data.error)metrics.textContent=measurements(data)
    if(['debug','optimize'].includes(action)&&!data.error)showComparison(job,data.output)
