@@ -8,6 +8,8 @@
     "start": "node dev.mjs",
     "update:start": "node dev.mjs --update",
     "check": "node dev.mjs --check",
+    "release:check": "node dev.mjs --check --release",
+    "release:live": "node dev.mjs --check --release --live",
     "repair": "node dev.mjs --repair",
     "lab": "node dev.mjs --lab",
     "lab:setup": "node dev.mjs --setup-lab"
