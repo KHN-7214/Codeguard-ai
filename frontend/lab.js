@@ -280,6 +280,7 @@ print(dp[-1][-1])`)
  let activeLesson=null
  const verify=action('checkCases','Check 3 cases',async()=>{
   if(!activeLesson||!entry.value)return
+  clearComparison()
   const job={action:'run',language:language(entry.value),files:{...files},entry:entry.value}
   const lines=[]
   verify.disabled=use.disabled=back.disabled=true
@@ -396,7 +397,7 @@ print(dp[-1][-1])`)
   if(!names.length||names.length>16||names.some(n=>!/^([A-Za-z_]\w{0,48})\.(js|ts|py|c|cpp|h|hpp|cs|java|go|php|txt|json)$/.test(n)||typeof p.files[n]!=='string'))throw Error()
   return names
  }
- entry.onchange=save
+ entry.onchange=()=>{clearComparison();save()}
  window.addEventListener('pagehide',save)
  document.addEventListener('visibilitychange',()=>{if(document.hidden)save()})
  dialog.addEventListener('close',save)
@@ -420,6 +421,7 @@ print(dp[-1][-1])`)
   save()
  }
  function draw(name,main){
+  clearComparison()
   const names=Object.keys(files)
   const byName=(a,b)=>a.localeCompare(b,'en',{numeric:true})
   if(sort.value==='name')names.sort(byName)
@@ -458,6 +460,7 @@ print(dp[-1][-1])`)
  el('labClose').onclick=()=>dialog.close()
  picker.onchange=()=>select(picker.value)
  source.oninput=()=>{
+  clearComparison()
   files[current]=source.value
   state.textContent='Saving…'
   clearTimeout(timer)
@@ -495,11 +498,74 @@ print(dp[-1][-1])`)
  }
  el('labPrev').onclick=()=>{step--;show()}
  el('labNext').onclick=()=>{step++;show()}
+ const optimize=document.createElement('button')
+ optimize.dataset.lab='optimize'
+ optimize.textContent='Optimize with AI'
+ dialog.querySelector('[data-lab=cost]').after(optimize)
+ const comparison=document.createElement('div')
+ out.before(comparison)
+ function clearComparison(){comparison.replaceChildren()}
+ function showComparison(job,answer){
+  const blocks=[...answer.matchAll(/^```[^\n]*\n([\s\S]*?)^```[ \t]*\r?$/gm)]
+  if(blocks.length!==1||!blocks[0][1].trim()||answer.includes('[Answer limit reached]')){
+   note('Review the response below. Comparison needs one complete code block.')
+   return
+  }
+  const same=()=>entry.value===job.entry&&JSON.stringify(files)===JSON.stringify(job.files)
+  if(!same()){note('Project changed. Request a fresh optimization.');return}
+  const before=job.files[job.entry],after=blocks[0][1]
+  const pair=document.createElement('div')
+  pair.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:10px'
+  for(const [heading,text] of [['Original',before],['Suggested',after]]){
+   const col=document.createElement('div'),snippet=document.createElement('pre')
+   col.style.minWidth='0'
+   snippet.textContent=text
+   col.append(heading+' · '+job.entry,snippet)
+   pair.append(col)
+  }
+  const result=document.createElement('pre')
+  result.textContent='Review the suggestion first. Both versions will use the same program input.'
+  const test=action('compareRun','Run both versions',async()=>{
+   if(!same()){clearComparison();note('Project changed. Optimize again.');return}
+   const stdin=input.value
+   const run=async text=>{
+    const res=await fetch('/api/lab',{method:'POST',headers:{'Content-Type':'application/json','X-CodeGuard':'local'},
+     body:JSON.stringify({...job,action:'run',question:'',input:stdin,files:{...job.files,[job.entry]:text}})})
+    const data=await res.json()
+    if(!res.ok)throw Error(data.detail)
+    return data
+   }
+   test.disabled=use.disabled=back.disabled=verify.disabled=true
+   actions.forEach(b=>b.disabled=true)
+   try{
+    result.textContent='Running original…'
+    const a=await run(before)
+    result.textContent='Running suggestion…'
+    const b=await run(after)
+    const label=a.error||b.error?'Execution failed':[a,b].some(x=>x.output.includes('[Output truncated]'))?'Incomplete output':a.output===b.output?'Outputs match for this input only':'Outputs differ'
+    result.textContent=[label,'Input\n'+(stdin||'(empty)'),...[a,b].map((r,i)=>(i?'Suggested':'Original')+' · '+r.ms+' ms including startup\n'+(r.output||'(empty)')+(r.error?'\n'+r.error:''))].join('\n\n')
+   }catch(e){result.textContent=e.message}
+   finally{
+    test.disabled=back.disabled=verify.disabled=false
+    use.disabled=kind.selectedIndex<0
+    actions.forEach(b=>b.disabled=false)
+   }
+  })
+  const download=action('saveSuggestion','Download suggestion',()=>{
+   const link=document.createElement('a')
+   link.href=URL.createObjectURL(new Blob([after],{type:'text/plain'}))
+   link.download=job.entry
+   link.click()
+   setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+  })
+  comparison.replaceChildren(pair,test,download,result)
+ }
  const actions=dialog.querySelectorAll('[data-lab]')
  for(const btn of actions)btn.onclick=async()=>{
   if(!entry.value)return note('Add a runnable file and choose it as the entry point.')
+  clearComparison()
   const action=btn.dataset.lab
-  const job={action,language:language(entry.value),files,entry:entry.value,input:el('labInput').value,question:el('labQuestion').value}
+  const job={action,language:language(entry.value),files:{...files},entry:entry.value,input:el('labInput').value,question:el('labQuestion').value}
   traceSource=files[entry.value].split('\n')
   el('labSteps').hidden=true
   out.textContent=''
@@ -512,6 +578,7 @@ print(dp[-1][-1])`)
    if(!res.ok)throw Error(data.detail)
    note(job.entry+' · '+btn.textContent+' · '+data.ms+' ms including startup'+(data.error?' · Stopped':' · Finished'))
    out.textContent=[data.output,data.error].filter(Boolean).join('\n')||'No output'
+   if(action==='optimize'&&!data.error)showComparison(job,data.output)
    if(action==='trace'&&data.frames?.length){
     frames=data.frames;step=0;el('labSteps').hidden=false;show()
    }
