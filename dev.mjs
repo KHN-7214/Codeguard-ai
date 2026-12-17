@@ -54,6 +54,7 @@ if(!existsSync(python)){
 prepare('.venv/.cg-python',['requirements.txt'],[python],()=>run(python,'-m','pip','install','-r','requirements.txt'))
 run(python,'test_api.py')
 if(check){
+ run(python,'serve_local.py','--smoke')
  run(python,'test_cloud.py')
  run(python,'test_readiness.py')
  run(python,'test_debug_tools.py')
@@ -86,6 +87,6 @@ if(check){
  console.log('CodeGuard checks complete.')
 }else{
  if(args.includes('--lab'))process.env.CODEGUARD_LAB='1'
- console.log('Open http://127.0.0.1:8000/ when the server starts. Press Ctrl+C to stop.')
- run(python,'-m','uvicorn','api:app','--host','127.0.0.1','--port','8000')
+ console.log('Starting the local server. Wait for CodeGuard ready.')
+ run(python,'serve_local.py',...(args.includes('--open')?['--open']:[]))
 }
