@@ -177,3 +177,83 @@ main h1{letter-spacing:-.045em;font-weight:720}
  #checkSummary .findingControls button{min-width:42px;min-height:42px;justify-content:center}
  #landing .windowDots{display:none}
 }
+
+/* Home demo and command search */
+#landing .hero{position:relative;isolation:isolate}
+#landing .hero:before{content:"";position:absolute;inset:-8% -2%;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 80% 50%,var(--tint),transparent 57%)}
+#landing .demo:before{opacity:.7;transform:rotate(-4deg)}
+#landing .window{box-shadow:0 18px 48px #0002,0 0 0 6px var(--soft)}
+#landing .fixed{border-color:var(--mint)}
+#demoState{padding:5px 9px;border-radius:6px;color:var(--yellow);background:var(--soft);font-size:12px}
+.fixed #demoState{color:var(--mint)}
+#landing .flag{transition:color .2s,background .2s}
+.startRow,.weekTools,.period,.workspaceMode,.chatPrompts{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.startRow{margin:44px 0 16px;justify-content:space-between}
+.startRow h2,.languagePanel h2{font-size:19px;letter-spacing:-.03em;margin:0}
+#openCommands{border:none;color:var(--mut);font-size:13px;padding:6px}
+#openCommands kbd{border:1px solid var(--line);border-radius:5px;padding:3px 6px;font-size:11px}
+#landing .launchpad{margin-top:0}
+#landing .launchpad svg{width:36px;height:36px;padding:7px;background:var(--tint);border-radius:10px;color:var(--mint)}
+#landing .launchpad a:nth-child(2) svg{color:var(--blue);background:color-mix(in srgb,var(--blue) 10%,transparent)}
+#landing .launchpad a:last-child svg{color:var(--yellow);background:color-mix(in srgb,var(--yellow) 10%,transparent)}
+#palette{width:min(520px,94vw);box-shadow:0 22px 84px #0005}
+#palette .bar{padding:0 0 10px}
+#commandQuery{margin:14px 0 8px;width:100%;background:var(--bg);border:1px solid var(--edge);border-radius:10px;color:inherit;padding:14px;font-size:16px}
+#commandHint{font-size:12px;margin:4px 0 14px}
+#palette>button{border-color:transparent;margin:0;text-align:left;justify-content:space-between}
+#palette>button:after{content:"↵";color:var(--mut)}
+#palette>button:focus,#palette>button:hover{background:var(--tint);color:var(--mint)}
+.weekTools{margin:22px 0 0;color:var(--mut);font-size:13px}
+.weekTools select{margin-left:auto;color:var(--text);height:40px}
+.period{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:4px;gap:2px}
+.period button{font-size:13px;border:0;padding:9px 12px}
+.period [aria-pressed=true],.languagePanel [aria-pressed=true],#focusEditor[aria-pressed=true]{background:var(--tint);color:var(--mint)}
+#overviewPage .metrics,#overviewPage .overview{margin-block:18px}
+.languagePanel{padding:22px;border-radius:var(--radius);border:1px solid var(--line);background:var(--panel);margin-bottom:18px}
+.languagePanel p{margin:6px 0 14px;font-size:13px}
+.languagePanel button{width:100%;display:grid;grid-template-columns:90px 1fr 36px;gap:14px;border:0;text-align:left;font-size:13px}
+.languagePanel b{text-align:right;font-variant-numeric:tabular-nums}
+.track,.track span{display:block;background:var(--soft);border-radius:6px;height:8px}
+.track span{background:var(--mint)}
+.languagePanel button:nth-child(even) .track span{background:var(--blue)}
+#overviewPage .plot{background:repeating-linear-gradient(to top,transparent 0 49px,var(--soft) 49px 50px)}
+.workspaceMode{justify-content:flex-end;margin:12px 0 8px}
+.workspaceMode button,.chatPrompts button{font-size:12px;color:var(--mut);padding:7px 11px}
+#studio .workspaceMode+.grid{margin-top:0}
+#studio.editorOnly .grid{grid-template-columns:minmax(0,1fr)!important}
+#studio.editorOnly #splitter,#studio.editorOnly #review,#studio:not(.editorOnly) #jumpResults{display:none}
+#studio.editorOnly .grid>section:first-child{height:max(560px,78vh)}
+#review{scroll-margin-top:130px}
+#localLab .chatPrompts{margin:12px 0;gap:6px}
+#localLab .chatPrompts button{background:var(--inset);color:var(--mint);border-radius:18px}
+#localLab .chatTurn{display:grid;gap:12px;margin:12px 0;font-size:14px;line-height:1.6;overflow-wrap:anywhere;grid-template-columns:minmax(0,1fr)}
+.chatQuestion,.chatReply{padding:12px 15px;white-space:pre-wrap}
+.chatQuestion{justify-self:end;max-width:92%;background:var(--tint);border-radius:14px 14px 3px 14px}
+.chatReply{background:var(--bg);border-radius:3px 14px 14px;min-width:0}
+.chatReply strong{display:block;color:var(--mint);font-size:12px;margin-bottom:6px}
+#localLab .chatReply button{margin:10px 0 4px;font-size:12px}
+#localLab .chatReply pre{white-space:pre;overflow:auto;border:1px solid var(--line);font-size:13px}
+@media(max-width:950px){
+ #studio:not(.editorOnly) #jumpResults{display:flex}
+ .workspaceMode{justify-content:space-between}
+ .workspaceMode button{min-height:40px}
+}
+@media(max-width:600px){
+ #openCommands kbd{display:none}
+ .startRow{margin-top:28px}
+ .startRow h2{font-size:17px}
+ #openCommands{font-size:12px}
+ .weekTools .period{width:100%;flex-wrap:nowrap}
+ .period button{flex:1;justify-content:center;min-height:38px;padding:8px 4px}
+ .languagePanel{padding:16px}
+ .languagePanel button{padding-inline:6px;gap:6px}
+ .weekTools select{max-width:48%}
+ #landing .demo:before{transform:none}
+}
+@media(min-width:951px){
+ #studio .workspaceMode{display:none}
+ #studio .workspaceMode+.grid{margin-top:16px}
+ #studio .intro .actions{gap:7px}
+ #studio .intro .actions button{padding-inline:12px}
+ #focusEditor{color:var(--mint)}
+}
