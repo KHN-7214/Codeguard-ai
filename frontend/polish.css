@@ -257,3 +257,18 @@ main h1{letter-spacing:-.045em;font-weight:720}
  #studio .intro .actions button{padding-inline:12px}
  #focusEditor{color:var(--mint)}
 }
+
+.logo img{flex:none;filter:drop-shadow(0 3px 7px #18b39920)}
+#sampleBox .demoChoices{display:flex;gap:4px;padding:9px 12px 0;border-bottom:1px solid var(--line)}
+#sampleBox .demoChoices button{font-size:13px;min-height:41px;color:var(--mut);border:0;border-bottom:2px solid transparent;border-radius:6px 6px 0 0;padding:8px 14px}
+#sampleBox .demoChoices [aria-pressed=true]{color:var(--mint);background:var(--tint);border-color:var(--mint)}
+#sampleBox .sample{min-height:calc(8.8em + 48px);overflow-x:auto}
+#sampleBox .demoNote{min-height:110px}
+#sampleBox .bar{min-height:46px}
+#sampleBox .demoNote button{flex-shrink:0}
+@media(max-width:540px){
+ .logo img{width:26px;height:29px}
+ #sampleBox .demoChoices button{flex:1;justify-content:center;padding:7px 4px}
+ #sampleBox .sample{font-size:clamp(11px,3.25vw,13px)}
+ #sampleBox .demoNote{min-height:148px}
+}
