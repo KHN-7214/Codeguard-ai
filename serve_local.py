@@ -1,0 +1,78 @@
+"""Start CodeGuard on loopback and verify the actual server before opening a tab."""
+import asyncio
+import socket
+import sys
+import webbrowser
+from contextlib import contextmanager
+
+import httpx
+import uvicorn
+
+HOST = '127.0.0.1'
+
+@contextmanager
+def listener(port):
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        if sys.platform == 'win32':
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        else:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind((HOST, port))
+            sock.listen(128)
+        except OSError as exc:
+            raise RuntimeError(f'Cannot start on {HOST}:{port}. Check for another server in your terminals. '
+                               f'Close only a previous CodeGuard session with Ctrl+C and retry. ({exc})') from exc
+        yield sock
+
+async def verify(url):
+    async with httpx.AsyncClient(base_url=url, trust_env=False, timeout=6) as client:
+        status=await client.get('/health')
+        if status.status_code!=200 or status.json().get('ok') is not True:
+            raise RuntimeError('Health check failed.')
+        page=await client.get('/')
+        if page.status_code!=200 or 'CodeGuard AI' not in page.text:
+            raise RuntimeError('Homepage unavailable. Check the local build and CG_HOSTED settings.')
+        for asset in ('app.js','review.js','lab.js','cloud.js','runner.js'):
+            res=await client.head('/'+asset)
+            if res.status_code!=200 or not int(res.headers.get('content-length',0)):
+                raise RuntimeError('Missing '+asset+'. Run npm.cmd run repair.')
+
+async def serve(port=8000, open_tab=False, smoke=False):
+    with listener(port) as sock:
+        url=f'http://{HOST}:{sock.getsockname()[1]}/'
+        server=uvicorn.Server(uvicorn.Config('api:app',log_level='error' if smoke else 'info',access_log=False))
+        task=asyncio.create_task(server.serve(sockets=[sock]))
+        try:
+            for _ in range(300):
+                if task.done():
+                    await task
+                    raise RuntimeError('Server exited during startup.')
+                if server.started:break
+                await asyncio.sleep(.05)
+            if not server.started:raise RuntimeError('Startup timed out. Check the first terminal error.')
+            await verify(url)
+            if smoke:
+                print('Local startup check passed')
+                return
+            print('CodeGuard ready at '+url+'  Keep this terminal open. Ctrl+C stops the server.',flush=True)
+            if open_tab:
+                try: await asyncio.to_thread(webbrowser.open,url)
+                except (OSError,webbrowser.Error):print('Open the address above in your browser.')
+            await task
+        finally:
+            server.should_exit=True
+            await task
+
+if __name__=='__main__':
+    try:
+        if '--smoke' in sys.argv:
+            with listener(0) as first:
+                try:
+                    with listener(first.getsockname()[1]):raise AssertionError('Duplicate listener accepted')
+                except RuntimeError:pass
+            asyncio.run(serve(port=0,smoke=True))
+        else:
+            asyncio.run(serve(open_tab='--open' in sys.argv))
+    except KeyboardInterrupt:pass
+    except (RuntimeError,httpx.HTTPError) as exc:sys.exit(str(exc))
