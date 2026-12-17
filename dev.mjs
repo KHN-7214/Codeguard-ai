@@ -59,6 +59,7 @@ if(check){
  run(python,'test_debug_tools.py')
  run(python,'test_ai_syntax.py')
  run(python,'test_ai_quality.py')
+ run(python,'test_stream.py')
  run(process.execPath,'edge/test.mjs')
  npm('test')
  npm('run','test:runner')
