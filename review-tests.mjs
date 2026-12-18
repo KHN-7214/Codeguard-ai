@@ -11,3 +11,10 @@ assert.equal(scan('function f(){return 2; print(1)}')[0].title,'Unreachable stat
 assert.deepEqual(scanScript('const x: number = 2;', 'TypeScript'),[])
 assert.equal(scanScript('const x: = 2;', 'TypeScript')[0].type,'Error')
 console.log('Script review tests passed')
+for(const l of ['JavaScript','TypeScript']){
+ const items=scanScript('a = 10\nb = 0\nprint(a / b)',l)
+ assert.equal(items[0].replacement,'console.log(a / b)')
+ assert.equal(items[1].title,'Zero-valued divisor')
+ assert.equal(scanScript('let b=0; b=3; console.log(10/b)',l).length,0)
+ assert.equal(scanScript('function print(x){}; print(1)',l).length,0)
+}
