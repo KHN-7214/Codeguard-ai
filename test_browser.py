@@ -73,9 +73,40 @@ def exercise(browser):
         page.click('#executeJS')
         page.click('.debugLinks button:text("Go to line 2")')
         assert page.inner_text('#position').startswith('Ln 2,')
+    # Workspace regression tests
+    page.select_option('#lang','Python')
+    page.evaluate(r"()=>{code.value='a = 10\nb = 0\nprint(a / b)';dirty()}")
+    page.click('#run')
+    page.wait_for_selector('#list article.Error')
+    assert 'Zero divisor' in page.inner_text('#list')
+    assert 'How to avoid it' in page.inner_text('#list')
+    page.click('#executeJS')
+    page.wait_for_selector('#runtimeError')
+    page.wait_for_selector('#review .badge:text("Last run")')
+    assert page.locator('#list article.Error').count()==1
+    page.evaluate(r"()=>{code.value='a = 10\nb = 2\nprint(a / b)';dirty()}")
+    page.click('#run')
+    page.wait_for_selector('#checkSummary')
+    assert not page.locator('#list article.Error').count()
+    page.evaluate(r"()=>{code.value='try:\n    foo()\nexcept Exception:\n    pass';dirty()}")
+    page.click('#run')
+    page.wait_for_selector('#list article.Warning')
+    assert 'How to avoid it' in page.inner_text('#list')
+    page.fill('#stdin','1,2,3\n4,5,6')
+    page.click('[data-view=chart]')
+    page.select_option('#dataSource','input')
+    for kind in ['line','bar','pie','scatter','area','horizontal','doughnut','radar','polarArea','step','bubble']:
+        page.select_option('#chartKind',kind)
+        assert page.is_visible('#sheet canvas'),(kind,page.inner_text('#dataNote'))
+    page.fill('#stdin','7 2 4')
+    page.goto(base+'visualizer')
+    page.click('#visualPage button:text("Use input")')
+    assert page.is_visible('#outputPanel .viz-stage svg')
+    assert page.input_value('#visualPage input[maxlength="320"]')=='7 2 4'
+    assert page.url.endswith('#workspace')
     for w in [360,768,1366]:
         page.set_viewport_size({'width':w,'height':850})
-        for screen in ['home','workspace','dashboard','projects','history','settings','visualizer']:
+        for screen in ['home','workspace','dashboard','projects','history','settings']:
             page.goto(base+screen)
             page.wait_for_selector('body[data-page='+screen+']')
             page.wait_for_timeout(150)
