@@ -64,7 +64,13 @@ def probe(lab_enabled):
                            IMAGE+' has the expected build-check label. Execution has not been tested.' if label=='1'
                            else 'Image missing or outdated. Run Verify-Windows.ps1 to rebuild and test it.'))
     result.append(ollama_status())
-    return dict(release='phase-7',lab_enabled=lab_enabled,checks=result)
+    from release_identity import shell_fingerprint
+    try:
+        shell=shell_fingerprint()
+    except (OSError,ValueError,RuntimeError):
+        shell=None
+        result.append(item('Built shell','attention','Asset fingerprint unavailable. Run the local verification script.'))
+    return dict(release='phase-10',shell_sha256=shell,lab_enabled=lab_enabled,checks=result)
 
 def readiness():
     global _last,_last_at

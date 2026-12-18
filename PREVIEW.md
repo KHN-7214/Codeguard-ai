@@ -4,7 +4,7 @@ Draft privacy notice and terms of use for review before any public release. No p
 
 ## Your data
 
-Guest editing is available without an account. This browser can store projects, settings, usage counts, practice records and Lab drafts. Some records are tab-specific. Export important projects before clearing browser storage. Signing out leaves local data in place. Use separate browser profiles on shared devices.
+Guest editing is available without an account. This browser can store projects, settings, usage counts, practice records and Lab drafts. Some records are tab-specific. Editor recovery is off by default; if enabled, source and input are stored in the current tab and can be explicitly exported to JSON. These recovery records are not automatically uploaded. Export important projects before clearing browser storage. Signing out leaves local data in place. Use separate browser profiles on shared devices.
 
 Browser checks run locally. Python analysis and ZIP handling send your input to the configured app server. With the local launcher this server runs on your computer. Local Project Lab uses Docker for execution and Ollama for AI. When you include an error in a debugging request it can contain program input or output.
 

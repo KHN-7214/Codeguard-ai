@@ -7,6 +7,7 @@ HOSTING.md
 LICENSE
 Open-CodeGuard.cmd
 PHASE-1.md
+PHASE-10.md
 PHASE-2.md
 PHASE-3.md
 PHASE-4.md
@@ -29,6 +30,7 @@ build-runner.mjs
 cloud.mjs
 console-tools.mjs
 data.mjs
+deployment_preflight.py
 dev.mjs
 edge/test.mjs
 edge/worker.mjs
@@ -69,6 +71,8 @@ project_audit.py
 release_assets.py
 release_bundle.py
 release_check.py
+release_identity.py
+release_review.py
 release_sources.txt
 render.yaml
 requirements.txt
@@ -88,6 +92,7 @@ test_capacity.py
 test_cloud.py
 test_debug_tools.py
 test_features.py
+test_final.py
 test_phase1.py
 test_phase2.py
 test_phase3.py

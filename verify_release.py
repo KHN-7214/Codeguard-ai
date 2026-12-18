@@ -1,4 +1,4 @@
-"""Phase 7 test orchestration. Run against a prepared checkout and a local server.
+"""Final local test orchestration. Run against a prepared checkout and a local server.
 
 The JSON report stores statuses and timings only, not code, model answers, credentials
 or command output. Each invocation starts a fresh report. No deployment occurs.
@@ -53,6 +53,7 @@ def plan(profile,live_ai=False):
         python('Local Lab contract','Trusted Linux Python fixture when available','lab_checks.py'),
         python('Phase 7 diagnostics and reports','Mocked services / local API','test_release.py'),
         python('Phase 9 source bundle and integrity','Actual temporary Git repository / local ZIP','test_bundle.py'),
+        python('Phase 10 release identity and preflight','Local source / synthetic configuration and report fixtures','test_final.py'),
         node('Code review','review-tests.mjs'),
         node('Browser runtime','runner-tests.mjs'),
         node('Trace visualizer','--experimental-strip-types','visual-tests.mjs'),
@@ -102,8 +103,8 @@ def run_stage(stage):
     result=subprocess.run(stage.command,cwd=ROOT,timeout=stage.timeout)
     return result.returncode
 
-def execute(stages,path,profile,run=run_stage):
-    report=dict(schema=1,phase=7,profile=profile,started_at=now(),overall='in_progress',
+def execute(stages,path,profile,run=run_stage,identity=None,live_ai=False):
+    report=dict(schema=2,phase=10,profile=profile,identity=identity,live_ai=live_ai,started_at=now(),overall='in_progress',
                 stages=[dict(name=s.name,kind=s.kind,status='skipped' if s.skip else 'not_run',
                              **({'reason':s.skip} if s.skip else {})) for s in stages])
     save_report(path,report)
@@ -145,7 +146,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--profile',choices=('browser','docker'),default='browser')
     parser.add_argument('--live-ai',action='store_true')
-    parser.add_argument('--report',type=Path,default=ROOT/'reports'/'phase7-verification.json')
+    parser.add_argument('--report',type=Path,default=ROOT/'reports'/'phase10-verification.json')
     args=parser.parse_args()
     if args.live_ai and args.profile!='docker':
         parser.error('--live-ai requires --profile docker.')
@@ -153,14 +154,16 @@ def main():
         parser.error('Run Python without -O; assertions must be enabled.')
     # Browser exercises target this exact server; do not test an unrelated listener.
     from serve_local import verify
+    from release_identity import identify
     try:
+        identity=identify()
         asyncio.run(verify('http://127.0.0.1:8000/'))
     except Exception as exc:
-        save_report(args.report,dict(schema=1,phase=7,profile=args.profile,
+        save_report(args.report,dict(schema=2,phase=10,profile=args.profile,
                     overall='failed',finished_at=now(),stages=[],reason='Local server preflight failed'))
         print('Local server preflight failed:',type(exc).__name__,flush=True)
         return 1
-    return execute(plan(args.profile,args.live_ai),args.report,args.profile)
+    return execute(plan(args.profile,args.live_ai),args.report,args.profile,identity=identity,live_ai=args.live_ai)
 
 if __name__=='__main__':
     raise SystemExit(main())

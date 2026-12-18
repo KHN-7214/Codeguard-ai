@@ -1,15 +1,15 @@
 # CodeGuard AI
 
-**Current local verification:** [Phase 7 (steps 61–70)](PHASE-7.md). Start normally with
+**Current local release candidate:** [Final release guide (steps 91–100)](PHASE-10.md). Start normally with
 `Start-CodeGuard.ps1`; use `Verify-Windows.ps1` for the selected full verification.
-Read the report in `reports/phase7-verification.json` for real, mocked and skipped
+Read the report in `reports/phase10-verification.json` for real, mocked and skipped
 checks. No deployment is performed. Optional account services, local Docker and
 Ollama require their own verification; later sections include historical milestones.
 
 **Supported workspace languages:** Python, JavaScript, TypeScript, C, C++, Java, C#, Go and PHP, plus JSON validation and repair. Browser-only execution supports subsets of selected languages; full language execution requires the local Docker Lab. Ollama is optional for AI-assisted features. Keep code execution on loopback.
 
 
-See [Optional backups and hosting](HOSTING.md) for steps 82–91, service boundaries and release checks.
+See [Workspace recovery and examples](PHASE-8.md), [Source export and safe updates](PHASE-9.md), and [Optional backups and hosting](HOSTING.md) for steps 82–91, service boundaries and release checks.
 ## Local startup and browser checks
 
 On Windows run `npm.cmd run lab -- --open` for Project Lab or `npm.cmd start -- --open` for basic editing. The launcher binds to loopback, checks the health response, homepage and required bundles, then asks the default browser to open. Keep the terminal running. Ctrl+C stops the service. A verification command such as `npm.cmd run check` exits on completion.

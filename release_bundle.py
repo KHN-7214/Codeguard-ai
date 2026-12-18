@@ -35,7 +35,7 @@ def safe(name):
     if not isinstance(name,str) or not re.fullmatch(r'[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*',name) or len(name)>160:
         return False
     parts=name.split('/')
-    if any(p in ('.','..') or p.lower() in BLOCKED or p.lower().startswith('.env') for p in parts):return False
+    if any(p in ('.','..') or p.endswith('.') or p.lower() in BLOCKED or p.lower().startswith('.env') or re.fullmatch(r'(con|prn|aux|nul|com[1-9]|lpt[1-9])',p.split('.')[0],re.I) for p in parts):return False
     if name in BUILT or re.search(r'(^|[./_-])(secret|secrets|credential|credentials|password|token|backup-export)([./_-]|$)',name,re.I):return False
     return name in ALLOWED_ROOT or name=='.vscode/tasks.json' or (
         len(parts)==1 or (len(parts)==2 and parts[0] in ('frontend','edge'))) and PurePosixPath(name).suffix.lower() in ALLOWED_EXT
@@ -100,9 +100,14 @@ def make_bundle(repo,folder):
     path=folder/('CodeGuard-AI-source-'+commit[:12]+'.zip')
     # Existing archives are never overwritten. A matching artifact is reusable.
     if path.exists():
-        if path.is_file() and not path.is_symlink() and path.read_bytes()==output:return path
+        if path.is_file() and not path.is_symlink() and path.stat().st_size==len(output) and path.read_bytes()==output:return path
         raise ValueError('Archive already exists and differs. Move it aside before exporting.')
-    with path.open('xb') as stream:stream.write(output)
+    stream=path.open('xb')
+    try:
+        with stream:stream.write(output)
+    except OSError:
+        path.unlink(missing_ok=True)
+        raise
     return path
 
 def verify_bundle(path):

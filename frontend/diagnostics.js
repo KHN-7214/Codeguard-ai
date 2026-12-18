@@ -33,7 +33,9 @@
     title.style.fontWeight='600';detail.style.margin='0 0 10px'
     list.append(title,detail)
    }
-   results.replaceChildren(list)
+   const version=document.createElement('p')
+   version.textContent='Local build: '+String(data.release||'unknown')+(typeof data.shell_sha256==='string'?' · shell '+data.shell_sha256.slice(0,12):'')
+   results.replaceChildren(version,list)
   }catch{
    results.textContent='Unable to complete local readiness checks. Confirm the current local server is running, then try again.'
   }finally{btn.disabled=false}

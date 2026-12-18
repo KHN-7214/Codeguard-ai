@@ -1,5 +1,7 @@
 # Optional backups and hosting
 
+Current local release handoff: see [Phase 10](PHASE-10.md). The deployment preflight only validates local configuration shapes; no live resources, domain, secrets or schema are created. Public deployment needs separate approval, provider quota and isolation review, live account tests and staging acceptance.
+
 ## Steps 82–86 • Local acceptance check
 
 The development database already has schema.sql. Only apply it when provisioning a fresh database with Neon Auth and the Data API. Keep default table grants off. If you change branches or providers, replace the public endpoints in cloud.mjs and hosted.py together. Never bundle database credentials.

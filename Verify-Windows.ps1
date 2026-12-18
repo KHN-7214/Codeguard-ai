@@ -51,8 +51,9 @@ try {
     $suiteArgs = @('verify_release.py','--profile',$profile)
     if ($LiveAI) { $suiteArgs += '--live-ai' }
     Invoke-Checked $python $suiteArgs
+    Invoke-Checked $python @('release_review.py')
     Start-Process 'http://127.0.0.1:8000/?studio=3#workspace'
-    Write-Host "Selected $profile verification passed. Review reports\phase7-verification.json for skipped checks."
+    Write-Host "Selected $profile verification passed. Review reports\phase10-verification.json for skipped checks."
     Write-Host 'Keep this terminal open while using CodeGuard. Press Ctrl+C to stop.'
     Wait-Process -Id $server.Id
 } finally {
