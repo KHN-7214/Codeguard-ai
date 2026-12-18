@@ -8,6 +8,7 @@ lock=threading.Lock()
 model='qwen2.5-coder:3b'
 suffixes={'JavaScript':'js','TypeScript':'ts','Python':'py','C':'c','C++':'cpp','C#':'cs','Java':'java','Go':'go','PHP':'php'}
 instructions={
+ 'cases':'Generate 3 to 6 input/output test cases using the problem specification, including typical and boundary cases. Derive expected answers from the specification independently of the source. Return ONLY a JSON array of objects with string input and expected fields. Do not invent input conventions.',
  'repair':'Fix only the reported failure, preserving logic, input, output and indentation.',
  'chat':'Act as a concise coding tutor. Answer the latest question using the current project and recent turns. Explain reasoning with concrete examples. Ask for missing requirements when needed.',
  'translate':'Translate the complete entry file to the specified target language. Use idiomatic standard libraries. Preserve input, output, interfaces and edge cases. Return one fenced code block followed by porting notes and unsupported dependencies.',
@@ -21,7 +22,7 @@ instructions={
              'If no justified improvement exists, say so. Never invent measured speedups.'),
  'debug':'Debug the entry file using the project as context. Return exactly one fenced code block with the complete corrected entry file in its original language. Preserve public interfaces and input format. Explain each error and warning separately with the original file and line, cause, consequence and prevention. Give one failing input, expected output and a boundary test in plain text. Flag uncertain assumptions and changes needed in other files. Do not invent failures.',
  'solve':'Solve the problem in the selected language. Give a step-by-step explanation, complete code, tests and complexity.',
- 'cost':'Estimate time and auxiliary space complexity. Define variables and assumptions, analyze loops, calls and allocations. State best and worst cases and uncertainty. Explain the reasoning.'
+ 'cost':'Estimate time and auxiliary space complexity. Give explicit Time: O(...) and Auxiliary space: O(...) labels. Define variables and assumptions, distinguish input storage from auxiliary storage and include recursion stack. Analyze loops, calls and allocations. State best and worst cases and uncertainty. Do not claim measured timings. Explain the reasoning.'
 }
 def valid_path(name):
     return isinstance(name,str) and bool(re.fullmatch(
@@ -156,6 +157,17 @@ def ai(job,prepare_chat=False):
     if job['action']=='debug' and job.get('diagnostic'):
         payload['last_run_error']=str(job['diagnostic'])[:900]
         task+=' Relate this observed error to the supplied source. Distinguish observed facts from hypotheses.'
+    if job['action']=='cases':
+        result=generate(task,json.dumps(payload,ensure_ascii=False)) if len(json.dumps(payload,ensure_ascii=False))<=5500 else None
+        if result is None:raise ValueError('Shorten the request to 5,500 characters.')
+        try:
+            raw=result['output'].strip()
+            raw=re.sub(r'^' + chr(96)*3 + r'json\s*|\s*' + chr(96)*3 + r'$', '',raw)
+            cases=json.loads(raw)
+            if not isinstance(cases,list) or not 1<=len(cases)<=6 or any(not isinstance(c,dict) or not all(isinstance(c.get(k),str) and len(c[k])<=4096 for k in ('input','expected')) for c in cases):raise ValueError()
+        except (ValueError,TypeError,KeyError):
+            return dict(output='',error='Model did not return valid cases. Enter cases manually or ask again.')
+        return dict(output='',error='',cases=[{k:c[k] for k in ('input','expected')} for c in cases])
     if job['action']=='chat':
         if not payload['question'].strip():raise ValueError('Enter a question for the assistant.')
         turns=job.get('history',[])
@@ -271,7 +283,7 @@ async def endpoint(request:Request):
     try:
         job=json.loads(body)
         validate(job)
-        if hosted.enabled() and job['action'] in ('repair','check'):raise ValueError('Use the local launcher for this operation.')
+        if hosted.enabled() and job['action'] in ('repair','check','cases'):raise ValueError('Use the local launcher for this operation.')
         if hosted.enabled():return await run_in_threadpool(hosted.dispatch,request.headers.get('authorization',''),job)
         if job['action']=='chat' and job.get('stream') is True:
             from fastapi.responses import StreamingResponse

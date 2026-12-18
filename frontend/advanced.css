@@ -1,0 +1,10 @@
+#qualityPanel,#projectQuality,#structuredVisual{min-width:0;max-width:100%;margin:12px 0}
+#qualityPanel textarea,#qualityPanel pre,#projectQuality textarea,#projectQuality pre,#structuredVisual pre{
+ display:block;position:static;inset:auto;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;width:100%;height:auto;padding:10px;margin:8px 0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 Consolas,monospace
+}
+#qualityPanel textarea,#projectQuality textarea{resize:vertical;min-height:70px}
+#qualityPanel input:not([type=checkbox]),#projectQuality input:not([type=checkbox]){max-width:100%;margin:5px 5px 5px 0}
+#qualityPanel .row,#projectQuality .row,#structuredVisual .row{flex-wrap:wrap;gap:7px}
+#qualityPanel [hidden],#projectQuality [hidden],#structuredVisual[hidden]{display:none!important}
+#qualityPanel label,#projectQuality label{display:block;margin:8px 0}
+#qualityPanel p,#projectQuality p{white-space:pre-wrap;overflow-wrap:anywhere}

@@ -26,6 +26,7 @@ try {
     if (!$ready) { throw 'The expected local analyzer did not respond.' }
     Invoke-Checked $python @('verify_languages.py')
     Invoke-Checked $python @('test_browser.py','chromium')
+    Invoke-Checked $python @('test_phase1.py','--browser','--docker')
     Start-Process 'http://127.0.0.1:8000/?studio=3#workspace'
     Write-Host 'Verified. Keep this terminal open. Press Ctrl+C to stop.'
     Wait-Process -Id $server.Id

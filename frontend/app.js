@@ -422,11 +422,11 @@ function applyRepairLines(source,answer){
 fixButton.onclick=async()=>{
  const before=code.value,l=lang.value,field=document.getElementById('stdin'),input=field.value
  if(!before.trim())return toast('Enter code first.')
- const version=sequence+1
+ const version=sequence+1,caseVersion=window.cgQuality?.revision()
  let changed=false
  const invalidate=()=>{changed=true;show('Input changed. Check again.')}
  field.addEventListener('input',invalidate)
- const current=()=>!changed&&sequence===version&&before===code.value&&l===lang.value&&input===field.value
+ const current=()=>!changed&&caseVersion===window.cgQuality?.revision()&&sequence===version&&before===code.value&&l===lang.value&&input===field.value
  const show=text=>{repairStatus.textContent=text}
  fixButton.disabled=true
  show('Checking the original…')
@@ -443,6 +443,7 @@ fixButton.onclick=async()=>{
    if(!count){
     show('Checking for execution errors…')
     diagnostic=await checkCorrection(before,l,input)
+    if(!diagnostic)diagnostic=await window.cgQuality?.verify(before,l)||''
     if(!current())return
     if(!diagnostic)return show('No failure found for this input. Code unchanged.')
     count=1
@@ -461,6 +462,7 @@ fixButton.onclick=async()=>{
    if(candidate===before){candidate=null;continue}
    show('Repair '+attempt+'/2 · '+(l==='JSON'?'Validating JSON…':'Verifying in sandbox…'))
    diagnostic=await checkCorrection(candidate,l,input)
+   if(!diagnostic)diagnostic=await window.cgQuality?.verify(candidate,l)||''
    if(!current())return
    if(diagnostic){source=candidate;candidate=null;continue}
    document.getElementById('clearOutput').click()
@@ -468,7 +470,7 @@ fixButton.onclick=async()=>{
    const after=code.value
    await analyze()
    if(code.value!==after||lang.value!==l||input!==field.value||changed)return
-   show((l==='JSON'?'JSON validated':'Passed for supplied input')+' · '+(count===1?'1 issue cleared':count+' issues cleared')+' ')
+   show((l==='JSON'?'JSON validated':'Passed for supplied input')+' · '+(count===1?'1 issue cleared':count+' issues cleared')+(window.cgQuality?.gate()&&l!=='JSON'?' · Reviewed cases passed':'')+' ')
    const compare=document.createElement('button')
    compare.textContent='Compare changes'
    compare.onclick=()=>{

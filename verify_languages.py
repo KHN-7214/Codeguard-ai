@@ -1,5 +1,5 @@
 """Run actual workspace cases against the local server. No mocks or cloud requests."""
-import os, sys
+import os, sys, json
 from playwright.sync_api import sync_playwright
 from lab_checks import build_cases
 bad={'Python':'print("broken)','JavaScript':'const x = ;','TypeScript':'const x: = ;',
@@ -57,6 +57,21 @@ def check_build(page,language):
         assert page.text_content('#stdout')==before
     print(language,'build button valid/invalid PASS',flush=True)
 
+def check_case_runner(page,language):
+    if language=='JSON':return
+    _,correct=repair_cases[language]
+    expected={'Python':'broken','JavaScript':'42','TypeScript':'42','PHP':'42'}.get(language,'')
+    page.select_option('#lang',language)
+    page.evaluate('(s)=>{code.value=s;dirty()}',correct)
+    page.evaluate("document.querySelector('#qualityPanel').open=true")
+    page.fill('#customCases',json.dumps([dict(input='42',expected=expected)]))
+    page.click('#runCustomCases')
+    page.wait_for_function("!document.querySelector('#runCustomCases').disabled",timeout=90000)
+    assert page.inner_text('#qualityStatus').startswith('1/1 passed'), page.inner_text('#qualityResult')
+    assert page.evaluate('code.value')==correct
+    print(language,'custom case runner PASS',flush=True)
+    page.evaluate("document.querySelector('#qualityPanel').open=false")
+
 fail=[]
 with sync_playwright() as p:
     opts={'executable_path':os.environ['CHROMIUM_BIN']} if os.getenv('CHROMIUM_BIN') else {}
@@ -91,6 +106,7 @@ with sync_playwright() as p:
         try:
             check_repair(page,language)
             check_build(page,language)
+            check_case_runner(page,language)
         except Exception as e:
             fail.append(language)
             print(language,'repair FAIL',str(e)[:250],flush=True)
