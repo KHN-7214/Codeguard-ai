@@ -88,5 +88,5 @@ if(check){
 }else{
  if(args.includes('--lab'))process.env.CODEGUARD_LAB='1'
  console.log('Starting the local server. Wait for CodeGuard ready.')
- run(python,'serve_local.py',...(args.includes('--open')?['--open']:[]))
+ run(python,'serve_local.py',...args.filter(arg=>['--open','--diagnose'].includes(arg)))
 }
