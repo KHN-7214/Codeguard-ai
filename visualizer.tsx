@@ -66,7 +66,8 @@ function Visualizer(){
  useEffect(()=>{
   const pause=()=>play(false)
   window.addEventListener('hashchange',pause)
-  return ()=>window.removeEventListener('hashchange',pause)
+  window.addEventListener('pauseDiagram',pause)
+  return ()=>{window.removeEventListener('hashchange',pause);window.removeEventListener('pauseDiagram',pause)}
  },[])
  useEffect(()=>{
   if(!playing)return
@@ -75,7 +76,13 @@ function Visualizer(){
   return ()=>clearTimeout(id)
  },[index,last,playing,speed])
  return <>
- <h1>Algorithm visualizer</h1>
+ <h1>Algorithms</h1>
+ <div className="viz-row">{['Input','Output'].map(label=><button key={label} onClick={()=>{
+   const text=label==='Input'?(document.getElementById('stdin') as HTMLTextAreaElement).value:document.getElementById('stdout')?.dataset.result||''
+   let value=text.trim()
+   if(value.startsWith('[')){try{const list=JSON.parse(value);if(Array.isArray(list)&&list.every(Number.isFinite))value=list.join(' ')}catch{}}
+   jump();edit(value.replace(/\s+/g,' '))
+ }}>Use {label.toLowerCase()}</button>)}</div>
  <p>Choose an example or enter your own data. Follow each move at your pace.</p>
  <div className="viz-box">
  <div className="viz-row">
