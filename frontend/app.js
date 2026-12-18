@@ -602,3 +602,54 @@ route()
  window.addEventListener('hashchange',warmSettings)
  warmSettings()
 })()
+
+// A fresh local launch can exercise the same editor, Run and Results used by a person.
+if(location.hostname==='127.0.0.1' && location.search==='?verify=workspace'){
+ window.addEventListener('load',async()=>{
+  history.replaceState(null,'','#workspace')
+  const status=document.createElement('div')
+  status.id='workspaceCheck'
+  status.setAttribute('role','status')
+  status.style.cssText='background:var(--panel);border:1px solid currentColor;border-radius:10px;margin:12px 0;padding:12px;font-weight:600'
+  scoreBox.before(status)
+  const sample='a = 10\nb = 0\nprint(a / b)'
+  const waitFor=async(test,message)=>{
+    for(let i=0;i<180;i++){
+      if(code.value!==sample||lang.value!=='Python')throw Error('Check cancelled because the editor changed.')
+      if(test())return
+      await new Promise(resolve=>setTimeout(resolve,60))
+    }
+    throw Error(message)
+  }
+  const lineThree=()=>Array.from(document.querySelectorAll('#list article.Error')).some(a=>
+    a.textContent.includes('Zero divisor')&&a.textContent.includes('Line 3')&&a.textContent.includes('How to avoid it'))
+  try{
+    status.textContent='Checking Python analysis and console…'
+    if(code.value!==example)throw Error('Existing editor contents preserved. Open the check in a new tab.')
+    if(!document.querySelector('[data-view="algorithms"]'))throw Error('Missing console update. Rebuild the workspace.')
+    lang.value='Python'
+    code.value=sample
+    dirty()
+    await analyze()
+    await waitFor(lineThree,'Analyze did not display the expected error on line 3.')
+    status.textContent='Analysis passed. Checking Run Python…'
+    document.getElementById('executeJS').click()
+    await waitFor(()=>document.getElementById('runtimeError').textContent.includes('ZeroDivisionError')&&
+      document.querySelector('#review .badge')?.textContent.includes('Last run')&&lineThree(),
+      'Run Python did not report the same error in both Console and Results.')
+    status.style.color='var(--mint)'
+    status.textContent='Workspace check passed · Analyze and Run both detected division by zero on line 3.'
+    status.dataset.result='passed'
+  }catch(error){
+    status.style.color='var(--red)'
+    status.textContent='Workspace check incomplete · '+error.message
+    status.dataset.result='failed'
+  }
+  const close=document.createElement('button')
+  close.textContent='Dismiss'
+  close.style.marginTop='8px'
+  close.onclick=()=>status.remove()
+  status.append(close)
+  status.scrollIntoView({block:'start'})
+ },{once:true})
+}
