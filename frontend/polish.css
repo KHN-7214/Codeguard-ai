@@ -361,3 +361,9 @@ main h1{letter-spacing:-.045em;font-weight:720}
  #outputPanel .consoleHead{gap:4px}
  #outputPanel button{padding:6px}
 }
+#outputPanel #visualPage{width:100%;margin:14px 0;font-size:14px}
+#outputPanel #visualPage h1{font-size:19px;margin-bottom:10px}
+#outputPanel #visualPage .viz-box{padding:10px}
+#outputPanel .viz-row>*{max-width:100%;min-width:0}
+#outputPanel .viz-stage svg{min-width:290px}
+#outputPanel #visualPage{overflow-x:auto}
