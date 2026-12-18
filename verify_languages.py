@@ -1,6 +1,7 @@
 """Run actual workspace cases against the local server. No mocks or cloud requests."""
 import os, sys
 from playwright.sync_api import sync_playwright
+from lab_checks import build_cases
 bad={'Python':'print("broken)','JavaScript':'const x = ;','TypeScript':'const x: = ;',
      'C':'int main(){return return 1;}','C++':'int main(){return return 1;}',
      'Java':'public class Main { public static void main(String[] args){ int n = ; } }',
@@ -41,6 +42,21 @@ def check_repair(page,language):
     assert page.evaluate('code.value')==original,'Undo failed'
     print(language,'repair, compare and undo PASS',flush=True)
 
+def check_build(page,language):
+    pair=build_cases.get(language,('{"x":1}','{"x":1,}'))
+    page.select_option('#lang',language)
+    for valid,source in zip((True,False),pair):
+        page.evaluate('(s)=>{code.value=s;dirty()}',source)
+        before=page.text_content('#stdout')
+        page.click('#checkBuild')
+        page.wait_for_function("!document.querySelector('#checkBuild').disabled",timeout=130000)
+        status=page.inner_text('#buildStatus')
+        expected=('Valid JSON.' if valid else 'Invalid JSON.') if language=='JSON' else ('Build check passed' if valid else 'Build failed')
+        assert status.startswith(expected),status
+        assert page.evaluate('code.value')==source
+        assert page.text_content('#stdout')==before
+    print(language,'build button valid/invalid PASS',flush=True)
+
 fail=[]
 with sync_playwright() as p:
     opts={'executable_path':os.environ['CHROMIUM_BIN']} if os.getenv('CHROMIUM_BIN') else {}
@@ -74,6 +90,7 @@ with sync_playwright() as p:
                 print(language,'valid' if valid else 'invalid','FAIL',str(e)[:160],flush=True)
         try:
             check_repair(page,language)
+            check_build(page,language)
         except Exception as e:
             fail.append(language)
             print(language,'repair FAIL',str(e)[:250],flush=True)
