@@ -1,0 +1,42 @@
+"""Real browser output and JSON visualization, step controls and downloadable files."""
+import os,json
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    browser=p.chromium.launch(**({'executable_path':os.environ['CHROMIUM_BIN']} if os.getenv('CHROMIUM_BIN') else {}))
+    page=browser.new_page(accept_downloads=True)
+    errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+    page.goto('http://127.0.0.1:8000/#workspace')
+    page.select_option('#lang','Python')
+    spec={'visualization':'avl','data':[30,20,10,25]}
+    page.evaluate('(s)=>{code.value=s;dirty()}', 'print('+repr(json.dumps(spec))+')')
+    page.click('#executeJS')
+    page.wait_for_selector('#structuredCanvas')
+    assert 'Step 1/4' in page.inner_text('#structuredCaption')
+    page.click('#structuredNext');page.click('#structuredNext')
+    assert 'rotation' in page.inner_text('#structuredCaption')
+    with page.expect_download() as download:page.click('#structuredPng')
+    assert download.value.suggested_filename.endswith('.png')
+    with page.expect_download() as download:page.click('#structuredJson')
+    assert download.value.suggested_filename.endswith('.json')
+    page.click('[data-view=text]')
+    assert not page.is_visible('#structuredVisual')
+    assert 'avl' in page.inner_text('#stdout')
+    page.select_option('#lang','JSON')
+    graph={'visualization':'dijkstra','data':{'nodes':['A','B','C'],'edges':[['A','B',2],['B','C',3]],'start':'A','target':'C'}}
+    page.evaluate('(s)=>{code.value=s;dirty()}',json.dumps(graph))
+    page.click('#executeJS')
+    page.wait_for_selector('#structuredCanvas')
+    page.locator('#structuredVisual input[type=range]').evaluate("(e)=>{e.value=e.max;e.dispatchEvent(new Event('input'))}")
+    assert 'Shortest distance 5' in page.inner_text('#structuredCaption')
+    page.evaluate('(s)=>{code.value=s;dirty()}',json.dumps({'visualization':'matrix','data':[[1],[2,3]]}))
+    page.click('#executeJS')
+    page.wait_for_function("document.querySelector('#structuredStatus').textContent.startsWith('Unable to visualize')")
+    assert not page.is_visible('#structuredCanvas')
+    page.select_option('#lang','Python')
+    page.on('dialog',lambda d:d.accept())
+    page.click('#chartExample')
+    page.wait_for_selector('#sheet canvas')
+    assert not page.is_visible('#structuredVisual')
+    assert not errors,errors
+    browser.close()
+print('Actual Python output, JSON, step controls, PNG/JSON downloads, invalid data and existing chart passed.')

@@ -67,6 +67,7 @@ if(check){
  npm('test')
  npm('run','test:runner')
  run(process.execPath,'--experimental-strip-types','visual-tests.mjs')
+ run(process.execPath,'structured-tests.mjs')
  run(python,'lab_checks.py')
  if(release){
   run(python,'test_capacity.py')
