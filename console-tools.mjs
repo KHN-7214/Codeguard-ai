@@ -2,6 +2,19 @@ import Chart from 'chart.js/auto'
 import {dataset,series} from './data.mjs'
 const el=id=>document.getElementById(id)
 const panel=el('outputPanel'),sheet=el('sheet'),note=el('dataNote'),x=el('xAxis'),y=el('yAxis'),kind=el('chartKind')
+const diagrams=el('visualPage')
+panel.querySelector('.tabsOut').after(diagrams)
+const algorithms=document.createElement('button')
+algorithms.dataset.view='algorithms'
+algorithms.textContent='Algorithms'
+el('copyResult').before(algorithms)
+algorithms.setAttribute('aria-pressed','false')
+window.openAlgorithms=()=>{
+ if(panel.hidden)el('toggleConsole').click()
+ algorithms.click()
+ algorithms.scrollIntoView({block:'center'})
+}
+for(const [value,label] of Object.entries({area:'Area',horizontal:'Horizontal bars',doughnut:'Doughnut',radar:'Radar',polarArea:'Polar area',step:'Step line',bubble:'Bubble'}))kind.add(new Option(label,value))
 let chart,view='text',parsed
 const raw=()=>el('dataSource').value==='input'?el('stdin').value:el('stdout').dataset.result||''
 function render(reset=false){
@@ -10,9 +23,11 @@ function render(reset=false){
   note.textContent=''
   el('textView').hidden=view!=='text'
   el('chartOpts').hidden=view!=='chart'
-  el('dataOpts').hidden=view==='text'
+  diagrams.hidden=view!=='algorithms'
+  if(diagrams.hidden)window.dispatchEvent(new Event('pauseDiagram'))
+  el('dataOpts').hidden=view==='text'||view==='algorithms'
   for(const btn of panel.querySelectorAll('[data-view]'))btn.setAttribute('aria-pressed',String(btn.dataset.view===view))
-  if(view==='text')return
+  if(view==='text'||view==='algorithms')return
   try{
     if(reset||!parsed){
       parsed=dataset(raw())
@@ -36,7 +51,20 @@ function render(reset=false){
       }
       sheet.append(table)
     }else{
-      const {labels,data}=series(rows,+x.value,+y.value,kind.value)
+      const mode=kind.value
+      const pie=['pie','doughnut','polarArea'].includes(mode)
+      const radial=mode==='radar'||mode==='polarArea'
+      const type=({area:'line',step:'line',horizontal:'bar'})[mode]||mode
+      const {labels,data}=series(rows,+x.value,+y.value,pie?'pie':mode==='bubble'?'scatter':mode)
+      if(mode==='bubble'){
+        const size=columns.findIndex((_,i)=>i!==+x.value&&i!==+y.value)
+        if(size<0)throw Error('Bubble charts require three numeric columns: X, Y and size.')
+        const radii=rows.slice(0,250).map(r=>String(r[size]??'').trim()||'invalid').map(Number)
+        if(radii.some(v=>!Number.isFinite(v)||v<0))throw Error('Use nonnegative numeric bubble sizes.')
+        const max=Math.max(1,...radii)
+        data.forEach((v,i)=>v.r=20*Math.sqrt(radii[i]/max))
+        note.textContent+=' · Size: '+columns[size]
+      }
       const canvas=document.createElement('canvas')
       canvas.setAttribute('role','img')
       canvas.setAttribute('aria-label',kind.value+' chart of '+y.selectedOptions[0].text+' by '+x.selectedOptions[0].text)
@@ -44,16 +72,20 @@ function render(reset=false){
       wrap.className='canvasBox'
       wrap.append(canvas);sheet.append(wrap)
       const color=getComputedStyle(panel).color
-      const pie=kind.value==='pie'
-      chart=new Chart(canvas,{type:kind.value,data:{labels:labels.map(s=>String(s).slice(0,40)),datasets:[{
-        label:columns[+y.value],data,backgroundColor:pie?['#18aa8f','#629df6','#eea44b','#cf87ed','#fc7679']:'#22b699',borderColor:pie?'transparent':'#189e8a'
-      }]},options:{responsive:true,maintainAspectRatio:false,animation:false,color,
+
+      chart=new Chart(canvas,{type,data:{labels:labels.map(s=>String(s).slice(0,40)),datasets:[{
+        label:columns[+y.value],data,stepped:mode==='step',fill:mode==='area'||mode==='radar',backgroundColor:mode==='area'||mode==='radar'?'#22b69944':pie?['#18aa8f','#629df6','#eea44b','#cf87ed','#fc7679']:'#22b699',borderColor:pie?'transparent':'#189e8a'
+      }]},options:{indexAxis:mode==="horizontal"?"y":"x",responsive:true,maintainAspectRatio:false,animation:false,color,
         plugins:{legend:{display:pie&&labels.length<=10,labels:{color}}},
-        scales:pie?{}:{x:{ticks:{color,maxTicksLimit:8}},y:{beginAtZero:true,ticks:{color}}}}})
+        scales:radial?{r:{pointLabels:{color},ticks:{color,showLabelBackdrop:false},grid:{color:'#8599b655'}}}:pie?{}:{x:{ticks:{color,maxTicksLimit:8}},y:{beginAtZero:true,ticks:{color}}}}})
     }
   }catch(e){note.textContent=e.message}
 }
-panel.querySelectorAll('[data-view]').forEach(btn=>btn.onclick=()=>{view=btn.dataset.view;render(true)})
+panel.querySelectorAll('[data-view]').forEach(btn=>btn.onclick=()=>{
+ view=btn.dataset.view
+ if(!el('stdout').dataset.result&&el('stdin').value.trim())el('dataSource').value='input'
+ render(true)
+})
 for(const control of [x,y,kind])control.onchange=()=>render()
 el('dataSource').onchange=()=>render(true)
 el('stdin').addEventListener('change',()=>{if(el('dataSource').value==='input')render(true)})
