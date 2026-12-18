@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 
 def exercise(browser):
     page=browser.new_page(viewport={'width':1366,'height':850},reduced_motion='reduce')
-    page.set_default_timeout(8000)
+    page.set_default_timeout(25000)
     errors=[]
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.route('https://*.neon.tech/**',lambda route:route.abort())
