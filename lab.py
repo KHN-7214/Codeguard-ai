@@ -246,9 +246,10 @@ def process(job):
 async def endpoint(request:Request):
     import hosted
     if not hosted.enabled() and os.getenv('CODEGUARD_LAB')!='1':raise HTTPException(403,'Start with npm run lab to enable local tools.')
-    if not hosted.enabled() and (request.headers.get('host')!='127.0.0.1:8000' or request.headers.get('origin')!='http://127.0.0.1:8000' or
+    local='127.0.0.1:'+str((request.scope.get('server') or ('',8000))[1] or 8000)
+    if not hosted.enabled() and (request.headers.get('host')!=local or request.headers.get('origin')!='http://'+local or
         request.headers.get('x-codeguard')!='local' or request.client.host!='127.0.0.1'):
-        raise HTTPException(403,'Use http://127.0.0.1:8000 locally.')
+        raise HTTPException(403,'Use http://'+local+' locally.')
     body=bytearray()
     async for chunk in request.stream():
         if len(body)+len(chunk)>128000:raise HTTPException(413,'Project request exceeds 128 KB.')
