@@ -298,6 +298,61 @@ repairStatus.id='repairStatus'
 repairStatus.setAttribute('role','status')
 scoreBox.before(repairStatus)
 
+const buildButton=document.createElement('button')
+buildButton.id='checkBuild'
+buildButton.textContent='Check build'
+buildButton.title='Check syntax and compile without running your program'
+fixButton.before(buildButton)
+const buildStatus=document.createElement('div')
+buildStatus.id='buildStatus'
+buildStatus.setAttribute('role','status')
+buildStatus.hidden=true
+scoreBox.before(buildStatus)
+let buildRevision=0,buildSource='',buildLanguage=''
+function resetBuild(){
+ buildRevision++
+ buildStatus.hidden=true
+ buildStatus.replaceChildren()
+ buildButton.textContent=lang.value==='JSON'?'Validate JSON':'Check build'
+}
+buildButton.onclick=async()=>{
+ const source=code.value,language=lang.value,id=++buildRevision
+ if(!source.trim())return toast('Enter code first.')
+ buildSource=source;buildLanguage=language
+ const current=()=>id===buildRevision&&code.value===source&&lang.value===language
+ buildButton.disabled=true
+ buildStatus.hidden=false
+ buildStatus.textContent=language==='JSON'?'Validating JSON…':'Checking syntax and build in Docker…'
+ try{
+  if(language==='JSON'){
+   try{JSON.parse(source);buildStatus.textContent='Valid JSON.'}
+   catch(error){buildStatus.textContent='Invalid JSON. '+error.message}
+   return
+  }
+  const result=await repairLab('check',language,source,'')
+  if(!current())return
+  if(result.checked!==true)throw Error('Update the Docker image using Verify-Windows.ps1.')
+  buildStatus.textContent=result.error?'Build failed · '+result.error:
+   'Build check passed · Program was not executed.'
+  if(result.output.trim()){
+   const details=document.createElement('pre')
+   details.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;'
+   details.textContent=result.output
+   buildStatus.append(details)
+   const match=result.output.match(/\.(?:c|cpp|java|cs|go|ts|js):(\d+)(?::|\s)|\.(?:cs|ts)\((\d+),|line (\d+)/i)
+   const line=Number(match?.[1]||match?.[2]||match?.[3])
+   if(line>=1&&line<=source.split('\n').length){
+    const link=document.createElement('button')
+    link.textContent='Go to line '+line
+    link.onclick=()=>{if(current())jump(line-1)}
+    buildStatus.append(link)
+   }
+  }
+ }catch(error){
+  if(current())buildStatus.textContent='Build check unavailable. '+error.message
+ }finally{buildButton.disabled=false}
+}
+
 async function repairLab(action,language,source,input,diagnostic=''){
  if(location.hostname!=='127.0.0.1')throw Error('Start the local launcher for Docker and Ollama.')
  const name=source.match(/\bpublic\s+(?:final\s+)?class\s+(\w+)/)?.[1]||source.match(/\bclass\s+(\w+)/)?.[1]||'Main'
@@ -474,6 +529,7 @@ function repairOptions(src,l){
  }
 }
 function display(state,message){
+ if(buildSource!==code.value||buildLanguage!==lang.value)resetBuild()
  repairs.replaceChildren()
  if(state==='complete')repairOptions(code.value,lang.value)
  showScore(state)
@@ -552,6 +608,7 @@ async function analyze(manual=false){
  if(saved[0]?.src!==code.value||saved[0]?.l!==lang.value)saved.unshift({src:code.value,l:lang.value,time:new Date().toLocaleTimeString()});saved.length=Math.min(saved.length,20)
 }
 function dirty(){
+ resetBuild()
  repairStatus.textContent=""
  runtimeFinding=null
  previous=[]
