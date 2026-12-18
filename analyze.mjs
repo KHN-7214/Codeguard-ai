@@ -28,6 +28,31 @@ export function scanScript(source,language){
     return row.slice(0,offset)+newOp+row.slice(offset+operator.length)
   }
   const queue=[file.program]
+  // Restrict constant tracking to consecutive simple statements in one scope.
+  const zeros=new Set()
+  const customPrint=file.program.body.some(s=>s.id?.name==='print'||s.declarations?.some(d=>d.id.name==='print')||
+    s.specifiers?.some(d=>d.local?.name==='print')||s.expression?.left?.name==='print')
+  for(const stmt of file.program.body){
+    if(results.length>=100)break
+    const expr=stmt.expression
+    const decl=stmt.declarations?.length===1?stmt.declarations[0]:null
+    const assign=expr?.type==='AssignmentExpression'&&expr.operator==='='?expr:null
+    const target=decl?.id||assign?.left
+    const value=decl?.init||assign?.right||expr
+    if(!customPrint&&expr?.type==='CallExpression'&&expr.callee.name==='print'){
+      report(expr,'Unknown print function','This JavaScript runtime has no built-in print().','Select Python for Python code, or use console.log() here.',replaceToken(expr.callee,5,'console.log'),'Error')
+    }
+    const candidates=value?.type==='CallExpression'?[value.arguments[0]]:[value]
+    for(const e of candidates){
+      if(e?.type==='BinaryExpression'&&['/','%'].includes(e.operator)&&e.right.type==='Identifier'&&zeros.has(e.right.name)){
+        report(e.right,'Zero-valued divisor',e.right.name+' was assigned zero. Dividing may produce Infinity or NaN.','Check the divisor before dividing and handle zero separately.')
+      }
+    }
+    if(target?.type==='Identifier'&&value?.type==='NumericLiteral'){
+      if(value.value===0)zeros.add(target.name)
+      else zeros.delete(target.name)
+    }else zeros.clear()
+  }
   while(queue.length && results.length<100){
     const node=queue.pop()
     if(node.type==='VariableDeclaration'&&node.kind==='var'){
