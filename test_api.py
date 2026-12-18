@@ -56,7 +56,8 @@ def test_variable_divisor():
     for op in ('/', '//', '%'):
         issue, = query(f'a = 10\nb = 0\nprint(a {op} b)').json()
         assert issue['n']==2 and issue['type']=='Error' and 'line 2' in issue['msg']
-        assert 'if b == 0' in issue['example']
+        assert 'if b == 0' in issue['replacement']
+        assert not query('a=10\nb=0\n'+issue['replacement']).json()
     for src in ['b=0\nb=2\nprint(10/b)', 'b=0\nif ok: b=2\nprint(10/b)',
                 'b=0\nprint("%d" % b)', 'b=0\ndef f(b): return 1/b']:
         assert not query(src).json(),src
@@ -68,3 +69,10 @@ if __name__=='__main__':
         issue,=query('a=10\n'+assignment+'\nprint(a/b)').json()
         assert issue['type']=='Error'
     assert not query('a=10\nb=a-a\nb=2\nprint(a/b)').json()
+
+if __name__=='__main__':
+    broken='a = 10\nb = 0\n\nif b == 0:\n    Cannot divide by zero")\nelse:\n    print(a / b)'
+    item,=query(broken).json()
+    assert item['n']==4 and item['replacement']=='    print("Cannot divide by zero")'
+    assert not query(broken.replace(broken.splitlines()[4],item['replacement'])).json()
+    print('Missing print repair passed')
