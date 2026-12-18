@@ -122,8 +122,23 @@ def execute(job):
     if job['action']=='trace':
         if lang=='JavaScript':return js_trace(entry,job['input'],env)
         return trace(entry,job['input'])
+    checking=job['action']=='check'
+    if checking:
+        if lang=='Python':
+            commands[lang]=[['python3','-m','py_compile',*paths('.py')]]
+        elif lang=='JavaScript':
+            commands[lang]=[['node','--check',name] for name in paths('.js')]
+        elif lang=='PHP':
+            commands[lang]=[['php','-l',name] for name in paths('.php')]
+        elif lang=='Go':
+            commands[lang]=[['go','build','-o','program',*[n for n in paths('.go') if Path(n).parent==Path(entry).parent]]]
+        else:
+            commands[lang]=commands[lang][:-1]
+            if lang in ('C','C++'):
+                commands[lang][0][1:1]=['-Wall','-Wextra']
     import tempfile
     import time
+    diagnostics=[]
     for argv in commands[lang]:
         with tempfile.TemporaryFile() as out:
             started=time.perf_counter()
@@ -134,11 +149,13 @@ def execute(job):
             text=raw[:65536].decode(errors='replace')+('\n[Output truncated]' if len(raw)>65536 else '')
             if result.returncode:
                 import signal
-                stage = 'Build' if argv is not commands[lang][-1] else 'Run'
+                stage = 'Build' if checking or argv is not commands[lang][-1] else 'Run'
                 if result.returncode == -signal.SIGXFSZ:
                     limit = 'inherited' if cap == resource.RLIM_INFINITY else f'{cap >> 20} MiB'
-                    return dict(output=text,error=f'{stage} received SIGXFSZ (file limit: {limit}).')
-                return dict(output=text,error=f'{stage} exited with status {result.returncode}')
+                    return dict(output=text,error=f'{stage} received SIGXFSZ (file limit: {limit}).',**({'checked':True} if checking else {}))
+                return dict(output=text,error=f'{stage} exited with status {result.returncode}',**({'checked':True} if checking else {}))
+            if checking:diagnostics.append(text)
+    if checking:return dict(output='\n'.join(diagnostics)[:65536],error='',checked=True)
     return dict(output=text,error='',programMs=elapsed,peakKiB=resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)
 
 def trace(entry,stdin):
