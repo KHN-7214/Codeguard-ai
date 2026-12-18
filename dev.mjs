@@ -52,8 +52,8 @@ if(!existsSync(python)){
  run(...cmd,'-m','venv','.venv')
 }
 prepare('.venv/.cg-python',['requirements.txt'],[python],()=>run(python,'-m','pip','install','-r','requirements.txt'))
-run(python,'test_api.py')
 if(check){
+ run(python,'test_api.py')
  run(python,'serve_local.py','--smoke')
  run(python,'test_cloud.py')
  run(python,'test_readiness.py')

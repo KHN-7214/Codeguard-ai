@@ -7,7 +7,9 @@ function Invoke-Checked([string]$Program,[string[]]$Arguments) {
     & $Program @Arguments
     if ($LASTEXITCODE -ne 0) { throw "$Program exited with $LASTEXITCODE. See the error above." }
 }
-Invoke-Checked 'docker' @('info','--format','{{.OSType}}')
+$dockerType = & docker info --format '{{.OSType}}' 2>$null
+if ($LASTEXITCODE -ne 0 -or $dockerType -ne 'linux') { throw 'Start Docker Desktop, wait for Linux engine to be running, then retry this script.' }
+Write-Host 'Docker Linux engine ready.'
 Invoke-Checked 'docker' @('build','-f','Dockerfile.lab','-t','codeguard-lab:1','.')
 Invoke-Checked 'npm.cmd' @('run','check')
 $python = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
@@ -30,6 +32,7 @@ try {
     Invoke-Checked $python @('test_phase2.py','--browser','--docker')
     Invoke-Checked $python @('test_phase3.py')
     Invoke-Checked $python @('test_phase4.py','--docker')
+    Invoke-Checked $python @('test_phase5.py')
     Start-Process 'http://127.0.0.1:8000/?studio=3#workspace'
     Write-Host 'Verified. Keep this terminal open. Press Ctrl+C to stop.'
     Wait-Process -Id $server.Id

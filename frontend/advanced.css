@@ -8,3 +8,29 @@
 #qualityPanel [hidden],#projectQuality [hidden],#structuredVisual[hidden]{display:none!important}
 #qualityPanel label,#projectQuality label{display:block;margin:8px 0}
 #qualityPanel p,#projectQuality p{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* User-controlled pane heights, preserving the existing editor and console. */
+.workspaceMode{flex-wrap:wrap;align-items:center}
+#paneSettings{position:relative;max-width:100%;font-size:13px}
+#paneSettings summary{cursor:pointer;color:var(--mint);padding:8px}
+#paneSettings .paneControls{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+#paneSettings label{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0}
+#paneSettings input{width:110px;accent-color:var(--mint)}
+#studio #editorHost:has(+ #outputPanel:not([hidden]):not(.expanded)){flex:0 0 var(--cg-editor-height,clamp(245px,36vh,480px))}
+#outputPanel:not(.expanded) #stdin{height:var(--cg-input-height,110px);resize:vertical;max-height:60vh}
+#outputPanel:not(.expanded) #textView:not([hidden]){height:var(--cg-output-height,180px);max-height:70vh;resize:vertical;overflow:auto}
+#outputPanel:not(.expanded) #stdout{max-height:none}
+#localLab .projectRail pre,#localLab #benchmarkResult{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto}
+#localLab .projectRail input:not([type=checkbox]){max-width:100%;min-width:0}
+#localLab .projectRail label{min-width:0}
+:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+@media(max-width:600px){
+ #paneSettings .paneControls{display:grid;grid-template-columns:1fr}
+ #paneSettings label{justify-content:space-between}
+ #studio #editorHost:has(+ #outputPanel:not([hidden]):not(.expanded)){flex-basis:min(var(--cg-editor-height,320px),60vh)}
+ #studio .editTools{flex-wrap:wrap}
+ #outputPanel{padding-inline:10px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+#studio .workspaceMode:has(#paneSettings){display:flex}

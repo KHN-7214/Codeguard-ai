@@ -37,7 +37,7 @@ async def verify(url):
                 i.get('title')=='Zero divisor' for i in check.json()):
             raise RuntimeError('Analyzer self-test failed. Check the local Python server.')
         for path,marker in [('review.js','Unknown print function'),('app.js','Possible zero divisor'),
-                            ('data-tools.js','Algorithms'),('console.js','recordExecution')]:
+                            ('data-tools.js','Algorithms'),('console.js','recordExecution'),('lab.js','benchmarkProject'),('panes.js','resetPaneSizes')]:
             asset=await client.get('/'+path)
             if asset.status_code!=200 or marker not in asset.text:
                 raise RuntimeError('Outdated '+path+'. Run npm.cmd run build and restart.')
