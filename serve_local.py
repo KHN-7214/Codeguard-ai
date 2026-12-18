@@ -49,7 +49,7 @@ async def verify(url):
             if res.status_code!=200 or not int(res.headers.get('content-length',0)):
                 raise RuntimeError('Missing '+asset+'. Run npm.cmd run repair.')
 
-async def serve(port=8000, open_tab=False, smoke=False):
+async def serve(port=8000, open_tab=False, smoke=False, diagnose=False):
     with listener(port) as sock:
         url=f'http://{HOST}:{sock.getsockname()[1]}/'
         server=uvicorn.Server(uvicorn.Config('api:app',log_level='error' if smoke else 'info',access_log=False))
@@ -67,6 +67,7 @@ async def serve(port=8000, open_tab=False, smoke=False):
                 print('Local startup check passed')
                 return
             print('Analyzer verified: zero divisor detected on line 3.',flush=True)
+            if diagnose:url+='?verify=workspace#workspace'
             print('CodeGuard ready at '+url+'  Keep this terminal open. Ctrl+C stops the server.',flush=True)
             if open_tab:
                 try: await asyncio.to_thread(webbrowser.open,url)
@@ -85,6 +86,7 @@ if __name__=='__main__':
                 except RuntimeError:pass
             asyncio.run(serve(port=0,smoke=True))
         else:
-            asyncio.run(serve(open_tab='--open' in sys.argv))
+            diagnose='--diagnose' in sys.argv
+            asyncio.run(serve(port=8765 if diagnose else 8000,open_tab='--open' in sys.argv,diagnose=diagnose))
     except KeyboardInterrupt:pass
     except (RuntimeError,httpx.HTTPError) as exc:sys.exit(str(exc))
