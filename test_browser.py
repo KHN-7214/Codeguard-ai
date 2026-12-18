@@ -133,6 +133,11 @@ def exercise(browser):
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),(w,screen)
         page.click('#theme')
     assert not errors,errors
+    page.goto('http://127.0.0.1:8000/?verify=workspace#workspace')
+    page.wait_for_selector('#workspaceCheck[data-result=passed]',timeout=25000)
+    assert 'ZeroDivisionError' in page.inner_text('#runtimeError')
+    assert page.locator('#list article.Error').count()==1
+    page.click('#workspaceCheck button')
     page.close()
 
 if __name__=='__main__':
