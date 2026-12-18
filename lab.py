@@ -8,6 +8,8 @@ lock=threading.Lock()
 model='qwen2.5-coder:3b'
 suffixes={'JavaScript':'js','TypeScript':'ts','Python':'py','C':'c','C++':'cpp','C#':'cs','Java':'java','Go':'go','PHP':'php'}
 instructions={
+ 'alternatives':'Compare two genuinely different approaches to the requested problem. Define assumptions and constraints, list time and auxiliary space complexity for each, and recommend one with reasoning. Include a single complete code block for the recommended approach and independently reasoned tests. If only one approach is reasonable, explain why.',
+ 'project_patch':'Repair the reported project failure with minimal line edits. Preserve all files, interfaces and input/output behavior. Return ONLY a JSON array of 1 to 8 objects with file, before and after strings. Each before is an exact unique original line including indentation. After is the replacement with indentation. Do not delete lines or use placeholders. Do not claim any tests ran.',
  'cases':'Generate 3 to 6 input/output test cases using the problem specification, including typical and boundary cases. Derive expected answers from the specification independently of the source. Return ONLY a JSON array of objects with string input and expected fields. Do not invent input conventions.',
  'repair':'Fix only the reported failure, preserving logic, input, output and indentation.',
  'chat':'Act as a concise coding tutor. Answer the latest question using the current project and recent turns. Explain reasoning with concrete examples. Ask for missing requirements when needed.',
@@ -81,7 +83,7 @@ def validate(job):
     action=job.get('action')
     ext='json' if lang=='JSON' and action=='repair' else suffixes.get(lang)
     if not ext or not entry.endswith('.'+ext):raise ValueError('Choose a runnable entry file.')
-    if action not in ('run','trace','check',*instructions):raise ValueError('Unknown operation.')
+    if action not in ('run','trace','check','audit',*instructions):raise ValueError('Unknown operation.')
     if action=='trace' and lang not in ('Python','JavaScript'):raise ValueError('Choose a Python or JavaScript entry for trace replay.')
     if not isinstance(job.get('input'),str) or not isinstance(job.get('question',''),str):raise ValueError('Invalid input.')
     if action=='solve' and not job.get('question','').strip():raise ValueError('Enter your problem first.')
@@ -151,7 +153,7 @@ def ai(job,prepare_chat=False):
     if job['action']!='solve':payload.update(entry=job['entry'],files=job['files'])
     if job['action'] in ('debug','optimize'):
         task+=' Label the code fence with '+suffixes[job['language']]+'.' if job['language']!='Python' else ' Label the code fence with python.'
-    if job['action'] in ('debug','repair') and job.get('input'):
+    if job['action'] in ('debug','repair','project_patch','solve','alternatives') and job.get('input'):
         payload['sample_input']=job['input'][:800]
         if len(job['input'])>800:payload['input_truncated']=True
     if job['action']=='debug' and job.get('diagnostic'):
@@ -168,6 +170,20 @@ def ai(job,prepare_chat=False):
         except (ValueError,TypeError,KeyError):
             return dict(output='',error='Model did not return valid cases. Enter cases manually or ask again.')
         return dict(output='',error='',cases=[{k:c[k] for k in ('input','expected')} for c in cases])
+    if job['action']=='project_patch':
+        prompt=json.dumps(payload,ensure_ascii=False)
+        if len(prompt)>5500:raise ValueError('Shorten the project request to 5,500 characters.')
+        generated=generate(task,prompt)
+        try:
+            edits=json.loads(generated['output'].strip())
+            if not isinstance(edits,list) or not 1<=len(edits)<=8:raise ValueError()
+            for e in edits:
+                if not isinstance(e,dict) or not all(isinstance(e.get(k),str) for k in ('file','before','after')):raise ValueError()
+                if e['file'] not in job['files'] or not e['before'].strip() or not e['after'].strip() or e['after']==e['before'] or e['after'].count('\n')>5 or len(e['after'])>len(e['before'])+500 or '...' in e['after']:raise ValueError()
+                if job['files'][e['file']].split('\n').count(e['before'])!=1:raise ValueError()
+        except (ValueError,TypeError,KeyError):
+            return dict(output='',error='Model did not return valid unique project edits. Original files unchanged.')
+        return dict(output='',error='',edits=edits)
     if job['action']=='chat':
         if not payload['question'].strip():raise ValueError('Enter a question for the assistant.')
         turns=job.get('history',[])
@@ -263,7 +279,10 @@ def process(job):
     if not lock.acquire(False):raise ValueError('Another job is running. Wait for it to finish.')
     try:
         start=time.monotonic()
-        result=ai(job) if job['action'] in instructions else container(job)
+        if job['action']=='audit':
+            from project_audit import audit_project
+            result=audit_project(job['files'])
+        else:result=ai(job) if job['action'] in instructions else container(job)
         result['ms']=round((time.monotonic()-start)*1000)
         return result
     finally:lock.release()
@@ -283,7 +302,7 @@ async def endpoint(request:Request):
     try:
         job=json.loads(body)
         validate(job)
-        if hosted.enabled() and job['action'] in ('repair','check','cases'):raise ValueError('Use the local launcher for this operation.')
+        if hosted.enabled() and job['action'] in ('repair','check','cases','audit','project_patch','alternatives'):raise ValueError('Use the local launcher for this operation.')
         if hosted.enabled():return await run_in_threadpool(hosted.dispatch,request.headers.get('authorization',''),job)
         if job['action']=='chat' and job.get('stream') is True:
             from fastapi.responses import StreamingResponse

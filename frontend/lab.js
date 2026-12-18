@@ -949,6 +949,10 @@ print(dp[-1][-1])`)
   })
   comparison.replaceChildren(pair,test,apply,download,result)
  }
+ const alternative=document.createElement('button')
+ alternative.dataset.lab='alternatives'
+ alternative.textContent='Compare approaches'
+ dialog.querySelector('[data-lab=solve]').after(alternative)
  const actions=dialog.querySelectorAll('[data-lab]')
  for(const btn of actions)btn.onclick=async()=>{
   if(!entry.value)return note('Add a runnable file and choose it as the entry point.')
@@ -988,7 +992,7 @@ print(dp[-1][-1])`)
    out.textContent=[data.output,data.error,data.error&&hint(data.output+' '+data.error)].filter(Boolean).join('\n')||'No output'
    if(action==='chat'&&version!==chatVersion){out.textContent='';note('Conversation cleared.');return}
    if(action==='chat'&&!data.error){appendChat(job,data.output);out.textContent='';if(question.value===job.question)question.value=''}
-   if(['translate','tests','document'].includes(action))generatedFile(job,data)
+   if(['translate','tests','document','solve','alternatives'].includes(action))generatedFile(job,data)
    if(action==='run'&&!data.error)metrics.textContent=measurements(data)
    if(['debug','optimize'].includes(action)&&!data.error)showComparison(job,data.output)
    if(action==='trace'&&data.frames?.length){
@@ -998,6 +1002,110 @@ print(dp[-1][-1])`)
   finally{activeChat=null;stopReply.hidden=true;dialog.removeAttribute('aria-busy');verify.disabled=back.disabled=false;use.disabled=kind.selectedIndex<0;actions.forEach(b=>b.disabled=false)}
  }
 
+
+ // Check a whole project against independently supplied expected outputs.
+ const projectQuality=document.createElement('details')
+ projectQuality.id='projectQuality'
+ projectQuality.innerHTML='<summary>Project verification & security review</summary><p>Local Docker checks the selected entry and its supplied files. Static review flags possible issues; it cannot prove security. For AI edits, supply the failure in the question box and independently reviewed tests.</p><textarea id="projectCases" rows="5" aria-label="Project test cases JSON" placeholder=\'[{"input":"2 3","expected":"5"}]\'></textarea><div class="labRow" id="projectQualityActions"></div><p id="projectQualityStatus" role="status"></p><pre id="projectQualityResult"></pre>'
+ assistant.after(projectQuality)
+ const pqCases=el('projectCases'),pqStatus=el('projectQualityStatus'),pqResult=el('projectQualityResult'),pqActions=el('projectQualityActions')
+ let candidate=null,undoProject=null,pqBusy=false
+ const capture=()=>{
+  if(!entry.value)throw Error('Select a runnable entry file.')
+  return {entry:entry.value,language:language(entry.value),files:{...files},input:input.value,question:question.value}
+ }
+ const pqKey=()=>JSON.stringify([files,entry.value,pqCases.value,input.value,question.value])
+ const pqNote=text=>{pqStatus.textContent=text}
+ const canApply=()=>candidate&&candidate.key===pqKey()
+ function syncProjectActions(){
+  applyProject.disabled=pqBusy||!canApply()
+  undoPatch.disabled=pqBusy||!undoProject||JSON.stringify(files)!==JSON.stringify(undoProject.after)
+ }
+ function clearCandidate(){candidate=null;syncProjectActions()}
+ async function pqWork(fn){
+  if(pqBusy)return
+  pqBusy=true;clearCandidate()
+  for(const b of pqActions.querySelectorAll('button'))b.disabled=true
+  try{await fn()}
+  catch(error){pqNote(error.message)}
+  finally{pqBusy=false;for(const b of pqActions.querySelectorAll('button'))b.disabled=false;syncProjectActions()}
+ }
+ function pqResultText(data){return [data.output,data.error].filter(Boolean).join('\n')||'No diagnostics.'}
+ const importCases=action('copyWorkspaceCases','Copy workspace cases',()=>{
+  if(pqBusy)return
+  pqCases.value=el('customCases').value;clearCandidate();pqNote('Review expected outputs before running.')
+ })
+ const buildProject=action('checkProjectBuild','Check project build',()=>pqWork(async()=>{
+  const job=capture(),key=pqKey()
+  pqNote('Checking project without executing it…')
+  const data=await window.cgQuality.request(job,'check',{input:''})
+  if(key!==pqKey())throw Error('Project changed. Check again.')
+  if(data.checked!==true)throw Error('Rebuild the local Docker image.')
+  pqResult.textContent=pqResultText(data)
+  pqNote(data.error?'Build failed':'Build check passed. Program was not executed.')
+ }))
+ const audit=action('auditProject','Audit project',()=>pqWork(async()=>{
+  const job=capture(),key=pqKey()
+  const data=await window.cgQuality.request(job,'audit',{input:''})
+  if(key!==pqKey())throw Error('Project changed. Review again.')
+  pqResult.textContent=pqResultText(data)
+  pqNote('Static review complete. Use build and test cases to confirm behavior.')
+ }))
+ const testProject=action('testProjectCases','Run project cases',()=>pqWork(async()=>{
+  const job=capture(),key=pqKey(),list=window.cgQuality.parseCases(pqCases.value)
+  pqResult.textContent='';pqNote('Running project cases…')
+  const results=await window.cgQuality.runCases(job,list,{current:()=>key===pqKey(),onCase:(r,all)=>{pqResult.textContent=window.cgQuality.report(all)}})
+  pqNote(results.filter(r=>r.pass).length+'/'+results.length+' passed for this project snapshot.')
+ }))
+ function editProject(job,edits){
+  if(!Array.isArray(edits)||!edits.length||edits.length>8)throw Error('Expected 1–8 exact edits.')
+  const grouped=new Map()
+  for(const e of edits){
+   if(!e||!Object.hasOwn(job.files,e.file)||typeof e.before!=='string'||typeof e.after!=='string'||!e.before.trim()||!e.after.trim()||e.before===e.after||e.after.includes('...')||e.after.split('\n').length>6||e.after.length>e.before.length+500)throw Error('Invalid project edit.')
+   const lines=job.files[e.file].split('\n'),n=lines.indexOf(e.before)
+   const group=grouped.get(e.file)||new Map()
+   if(n<0||n!==lines.lastIndexOf(e.before)||group.has(n))throw Error('Ambiguous original line.')
+   group.set(n,e.after);grouped.set(e.file,group)
+  }
+  const revised={...job.files}
+  for(const [file,group] of grouped)revised[file]=job.files[file].split('\n').map((line,n)=>group.get(n)??line).join('\n')
+  return revised
+ }
+ const patchProject=action('verifyProjectPatch','Suggest & verify project repair',()=>pqWork(async()=>{
+  const job=capture(),key=pqKey()
+  if(!job.question.trim())throw Error('Describe the failure and intended behavior in the question box.')
+  const list=window.cgQuality.parseCases(pqCases.value)
+  pqNote('Asking local Ollama for minimal edits…');pqResult.textContent=''
+  const answer=await window.cgQuality.request(job,'project_patch')
+  if(answer.error)throw Error(answer.error)
+  if(key!==pqKey())throw Error('Project changed. Request again.')
+  const revised=editProject(job,answer.edits)
+  const diff=answer.edits.map(e=>e.file+'\n- '+e.before+'\n+ '+e.after).join('\n\n')
+  pqResult.textContent=diff
+  pqNote('Checking proposed project build…')
+  const checked=await window.cgQuality.request({...job,files:revised},'check',{input:''})
+  if(key!==pqKey())throw Error('Project changed. Request again.')
+  if(checked.checked!==true||checked.error){pqResult.textContent=diff+'\n\n'+pqResultText(checked);throw Error('Proposed project build not verified. Original kept.')}
+  pqNote('Running proposed project cases…')
+  const results=await window.cgQuality.runCases({...job,files:revised},list,{current:()=>key===pqKey(),onCase:(r,all)=>{pqResult.textContent=diff+'\n\n'+window.cgQuality.report(all)}})
+  if(results.some(r=>!r.pass))throw Error('At least one case failed. Original files kept.')
+  candidate={key,before:job.files,after:revised,entry:job.entry}
+  pqNote('Build and '+results.length+' supplied cases passed. Review the changes, then apply if intended.')
+ }))
+ const applyProject=action('applyProjectPatch','Apply verified edits',()=>{
+  if(!canApply()){clearCandidate();return pqNote('Project changed. Verify again.')}
+  const patch=candidate
+  files={...patch.after};undoProject=patch;candidate=null
+  draw(Object.hasOwn(files,current)?current:patch.entry,patch.entry)
+  syncProjectActions();pqNote('Verified edits applied. Undo restores the previous files until another edit is made.')
+ })
+ const undoPatch=action('undoProjectPatch','Undo project edits',()=>{
+  if(!undoProject||JSON.stringify(files)!==JSON.stringify(undoProject.after))return pqNote('Project changed. Undo is unavailable.')
+  const saved=undoProject;undoProject=null;files={...saved.before};draw(saved.entry,saved.entry);syncProjectActions();pqNote('Original project restored.')
+ })
+ pqActions.append(importCases,buildProject,audit,testProject,patchProject,applyProject,undoPatch)
+ for(const field of [source,entry,pqCases,input,question])field.addEventListener('input',()=>{candidate=null;syncProjectActions()})
+ syncProjectActions()
  // Project Lab layout. Move the existing controls to keep their state and keyboard bindings.
  const studioGrid=dialog.querySelector('.labGrid')
  const [workbench,side]=studioGrid.children
