@@ -324,3 +324,40 @@ main h1{letter-spacing:-.045em;font-weight:720}
 #cloudPanel details{padding:10px 0}
 .offlineBanner{position:fixed;bottom:10px;right:10px;max-width:92vw;background:var(--panel);border:1px solid var(--yellow);color:var(--yellow);padding:10px 14px;border-radius:12px;z-index:7;pointer-events:none}
 #offlineState,#localStats{margin:12px 0;font-size:13px}
+
+/* Keep the CodeMirror viewport bounded even when its theme loads last. */
+#editorHost{overflow:hidden;isolation:isolate;min-height:0}
+#editorHost .cm-editor{position:absolute;inset:0;height:100%;min-height:0}
+#editorHost .cm-scroller{min-height:0;overflow:auto}
+#studio .grid>section:first-child:has(#outputPanel:not([hidden]):not(.expanded)){height:auto;align-self:start;min-height:0}
+#studio #editorHost:has(+ #outputPanel:not([hidden]):not(.expanded)){flex:0 0 clamp(245px,36vh,480px)}
+#outputPanel:not(.expanded){max-height:none;overflow:visible;flex:none;background:var(--panel)}
+#outputPanel{container-type:inline-size;padding:0 16px 14px}
+#outputPanel .consoleControls{position:static;padding:11px 0}
+#outputPanel .consoleHead{gap:8px}
+#outputPanel #execState{font-size:12px;color:var(--mint);background:var(--tint);padding:4px 8px;border-radius:6px}
+#outputPanel .inputHead,#outputPanel .tabsOut{margin:12px 0 8px}
+#outputPanel #inputLabel,#localLab label:has(#labInput){color:var(--text);font-weight:600}
+#outputPanel #stdin,#outputPanel #textView,#localLab #labInput,#localLab #labResult{
+ width:100%;box-sizing:border-box;margin:0;display:block;background:var(--bg);color:var(--text);
+ border:1px solid color-mix(in srgb,var(--mut) 45%,var(--panel));border-radius:9px;
+ padding:12px 14px;min-height:96px;font:14px/1.55 Consolas,monospace;overflow:auto
+}
+#outputPanel #textView[hidden]{display:none}
+#outputPanel #textView{max-height:42vh}
+#outputPanel.expanded #textView{max-height:55vh}
+#outputPanel #stdout:empty:has(+ #runtimeError[hidden])::before{content:"Program output will appear here.";color:var(--mut)}
+#outputPanel #runtimeError{white-space:pre-wrap;overflow-wrap:anywhere}
+#outputPanel .debugLinks{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+#outputPanel .debugLinks:empty{display:none}
+#outputPanel #sheet{overflow:auto;max-height:40vh}
+#outputPanel #answerText{flex:1;min-width:120px;padding:10px}
+#outputPanel #liveBox{padding:12px 0}
+#localLab #labInput{margin-top:8px}
+@container(max-width:510px){
+ #outputPanel .consoleHead b{flex:1}
+ #outputPanel .consoleHead:before{content:"";order:1;width:100%;height:0}
+ #outputPanel .consoleHead button{order:2;margin:0}
+ #outputPanel .consoleHead{gap:4px}
+ #outputPanel button{padding:6px}
+}
