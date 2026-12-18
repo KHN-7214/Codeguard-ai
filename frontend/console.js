@@ -2,6 +2,37 @@
   const byId=id=>document.getElementById(id)
   const panel=byId('outputPanel'),button=byId('executeJS'),status=byId('execState')
   const input=byId('stdin'),output=byId('stdout'),errors=byId('runtimeError')
+  const links=document.createElement('div')
+  links.className='debugLinks'
+  errors.after(links)
+  let executedSource=''
+  function debugLinks(error){
+    links.replaceChildren()
+    if(!error||!executedSource)return
+    const snapshot=executedSource
+    const rows=snapshot.split('\n')
+    function action(label,fn){
+      const btn=document.createElement('button')
+      btn.textContent=label
+      btn.onclick=()=>{
+        if(code.value!==snapshot){links.textContent='Code changed. Run again to update the error location.';return}
+        if(panel.classList.contains('expanded'))byId('expandOutput').click()
+        fn()
+      }
+      links.append(btn)
+    }
+    // Transpiled TypeScript stack lines may refer to generated JavaScript.
+    const pattern=active==='JavaScript'?/main\.js:(\d+)/g:active==='Python'?/\bline\s+(\d+)/gi:null
+    const seen=new Set()
+    if(pattern)for(const match of error.matchAll(pattern)){
+      const n=Number(match[1])
+      if(n<1||n>rows.length||seen.has(n))continue
+      seen.add(n)
+      action('Go to line '+n,()=>{code.jump(n-1);byId('editorHost').scrollIntoView({block:'center'})})
+      if(seen.size===5)break
+    }
+    action('Analyze code',()=>byId('run').click())
+  }
   let worker=null,timer,started,active
   const again=byId('runAgain'),inputHintNode=byId('inputHint'),answer=byId('answerText')
   const live=byId('liveEnabled'),canAsk=window.crossOriginIsolated===true && typeof SharedArrayBuffer==='function'
@@ -11,6 +42,7 @@
     const target=waiting?answer:input
     panel.scrollTop=0
     target.focus({preventScroll:true})
+    panel.scrollIntoView({block:'nearest'})
     target.scrollIntoView?.({block:'nearest'})
   }
   function waitMode(on){
@@ -105,7 +137,9 @@ int main() {
     const hint=Object.hasOwn(hints,kind)?hints[kind]:''
     errors.textContent=hint?error+'\n\nTip: '+hint:error
     errors.hidden=!error
+    debugLinks(state==='Error'&&!['Input required','EOFError'].includes(kind)?error:'')
     output.scrollTop=0
+    byId('textView').scrollTop=0
     if(kind==='Input required'||kind==='EOFError'){
       inputHintNode.textContent='Add the missing input here, then press Ctrl + Enter or Run again.'
       inputHintNode.hidden=false
@@ -129,9 +163,11 @@ int main() {
   }
   button.onclick=()=>{
     open()
+    panel.scrollIntoView({block:'nearest'})
     if(worker)return finish('Stopped','Run cancelled.')
     if(!supported.includes(lang.value))return
-    const source=code.value
+    links.replaceChildren()
+    const source=executedSource=code.value
     if(!source.trim())return finish('Ready','Enter some '+active+' first.')
     if(new TextEncoder().encode(source).length>100000)return finish('Too large','Use a script up to 100 KB.')
     if(input.value.length>131072)return finish('Too large','Use up to 131,072 input characters.')
