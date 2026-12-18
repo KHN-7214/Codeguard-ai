@@ -80,8 +80,17 @@
   }
   const isNative=()=>active==='C'||active==='C++'
   const supported=['TypeScript','Python','JavaScript','C','C++']
-  const runLabel=()=>'▶ Run '+(active==='JavaScript'?'JS':active)
+  const extensions={Java:'java','C#':'cs',Go:'go',PHP:'php'}
+  const runLabel=()=>active==='JSON'?'✓ Validate JSON':'▶ Run '+(active==='JavaScript'?'JS':active)
   const examples={
+    Java:'import java.util.Scanner;\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        System.out.println(sc.nextInt() + sc.nextInt());\n    }\n}',
+    'C#':'using System;\nclass Program {\n    static void Main() {\n        var parts = Console.ReadLine().Split();\n        Console.WriteLine(int.Parse(parts[0]) + int.Parse(parts[1]));\n    }\n}',
+    Go:'package main\nimport "fmt"\nfunc main() {\n    var a, b int\n    fmt.Scan(&a, &b)\n    fmt.Println(a + b)\n}',
+    PHP:'<?php\n$values = preg_split("/\\\\s+/", trim(fgets(STDIN)));\necho (int)$values[0] + (int)$values[1];',
+    Python:'a, b = map(int, input().split())\nprint(a + b)',
+    JavaScript:'const [a, b] = readline().split(" ").map(Number);\nconsole.log(a + b);',
+    TypeScript:'const values: number[] = readline().split(" ").map(Number);\nconsole.log(values[0] + values[1]);',
+    JSON:'[{"month":"Jan","sales":12},{"month":"Feb","sales":25},{"month":"Mar","sales":18}]',
     C:String.raw`#include <stdio.h>
 
 int main(void) {
@@ -101,12 +110,38 @@ int main() {
     return 0;
 }`
   }
+  const visualExample= document.createElement('button')
+  visualExample.id='chartExample'
+  visualExample.textContent='Chart example'
+  byId('loadNative').after(visualExample)
+  const plotExamples={
+    Python:'print("@chart line")\nfor value in input().split():\n    print(int(value))',
+    JavaScript:'console.log("@chart line");\nconsole.log(readline());',
+    TypeScript:'const values: string = readline();\nconsole.log("@chart line");\nconsole.log(values);',
+    Java:'import java.util.Scanner;\npublic class Main {\n    public static void main(String[] args) {\n        System.out.println("@chart line");\n        System.out.println(new Scanner(System.in).nextLine());\n    }\n}',
+    'C#':'using System;\nclass Program {\n    static void Main() {\n        Console.WriteLine("@chart line");\n        Console.WriteLine(Console.ReadLine());\n    }\n}',
+    Go:'package main\nimport ("fmt"; "os"; "bufio")\nfunc main() {\n    s := bufio.NewScanner(os.Stdin)\n    fmt.Println("@chart line")\n    if s.Scan() { fmt.Println(s.Text()) }\n}',
+    PHP:'<?php\necho "@chart line\\n";\necho fgets(STDIN);',
+    C:'#include <stdio.h>\nint main() {\n    int n;\n    printf("@chart line\\n");\n    for (int i = 0; i < 5; i++) {\n        scanf("%d", &n);\n        printf("%d\\n", n);\n    }\n    return 0;\n}',
+    'C++':'#include <iostream>\nint main() {\n    int n;\n    std::cout << "@chart line" << std::endl;\n    for (int i = 0; i < 5; i++) {\n        std::cin >> n;\n        std::cout << n << std::endl;\n    }\n    return 0;\n}',
+    JSON:'{\n  "chart": "line",\n  "data": [7, 3, 9, 2, 6]\n}'
+  }
+  visualExample.onclick=()=>{
+    if(worker)return
+    if((code.value||input.value)&&!confirm('Replace editor and input with the chart example? Undo restores the previous code.'))return
+    code.replace(plotExamples[active])
+    dirty()
+    input.value=active==='JSON'?'':'7 3 9 2 6'
+    byId('clearOutput').click()
+    open()
+    button.click()
+  }
   byId('loadNative').onclick=()=>{
-    if(!isNative()||worker)return
+    if(worker)return
     if((code.value||input.value)&&!confirm('Replace the editor contents and console input with the example?'))return
     code.replace(examples[active])
     dirty()
-    input.value='10 20'
+    input.value=active==='JSON'?'':'10 20'
     byId('clearOutput').click()
     open()
   }
@@ -116,7 +151,7 @@ int main() {
     worker=null
     channel=null
     waitMode(false)
-    again.textContent='Run again'
+    again.textContent=active==='JSON'?'Validate again':'Run again'
     inputHintNode.hidden=true
     button.textContent=runLabel()
     output.dataset.result=text
@@ -124,7 +159,7 @@ int main() {
     started=0
     window.showText()
     status.textContent=state
-    output.textContent=text||(!error?(isNative()?'No output. Use printf or cout to print a result.':active==='Python'?'No output. Use print() to display a value.':'No output. Use console.log() to print a value.'):'')
+    output.textContent=text||(!error?(extensions[active]?'Program finished without printing output.':isNative()?'No output. Use printf or cout to print a result.':active==='Python'?'No output. Use print() to display a value.':'No output. Use console.log() to print a value.'):'')
     const hints={
       ZeroDivisionError:'Check the divisor before dividing.',
       NameError:'Define this name before using it and check its spelling.',
@@ -140,6 +175,7 @@ int main() {
     const hint=Object.hasOwn(hints,kind)?hints[kind]:''
     errors.textContent=hint?error+'\n\nTip: '+hint:error
     errors.hidden=!error
+    if(!error&&text)window.plotResult?.()
     debugLinks(state==='Error'&&!['Input required','EOFError'].includes(kind)?error:'')
     output.scrollTop=0
     byId('textView').scrollTop=0
@@ -164,11 +200,11 @@ int main() {
     finish('Ready')
     output.textContent=''
   }
-  button.onclick=()=>{
+  button.onclick=async()=>{
     open()
     panel.scrollIntoView({block:'nearest'})
     if(worker)return finish('Stopped','Run cancelled.')
-    if(!supported.includes(lang.value))return
+
     links.replaceChildren()
     const source=executedSource=code.value
     if(!source.trim())return finish('Ready','Enter some '+active+' first.')
@@ -186,6 +222,35 @@ int main() {
     button.textContent='■ Stop'
     output.textContent=''
     errors.hidden=true
+    if(active==='JSON'){
+      try{finish('Valid JSON','',JSON.stringify(JSON.parse(source),null,2))}
+      catch(e){finish('Invalid JSON',e.message)}
+      analyze()
+      return
+    }
+    if(extensions[active]){
+      const language=active,controller=new AbortController()
+      const task={terminate:()=>controller.abort()}
+      worker=task
+      timer=setTimeout(()=>{if(worker===task)finish('Unavailable','Local runner timed out. Check Docker Desktop.')},55000)
+      try{
+        if(location.hostname!=='127.0.0.1')throw Error('Use the local launcher for Docker execution.')
+        const className=source.match(/\bpublic\s+(?:final\s+)?class\s+([A-Za-z_]\w*)/)?.[1]||source.match(/\bclass\s+([A-Za-z_]\w*)/)?.[1]||'Main'
+        const entry=(language==='Java'?className:'main')+'.'+extensions[language]
+        const response=await fetch('/api/lab',{method:'POST',headers:{'Content-Type':'application/json','X-CodeGuard':'local'},signal:controller.signal,body:JSON.stringify({action:'run',language,entry,files:{[entry]:source},input:input.value})})
+        const data=await response.json()
+        if(worker!==task)return
+        if(!response.ok)throw Error(data.detail||'Local runner unavailable.')
+        const failure=data.error||''
+        const diagnostic=failure?[data.output,failure].filter(Boolean).join('\n'):''
+        const state=failure?'Error':'Finished'
+        finish(state,failure,data.output||'')
+        window.recordExecution(source,language,state,diagnostic,'Check the highlighted line and compiler message, then run again.')
+      }catch(e){
+        if(worker===task)finish('Unavailable',e.message+' Start Docker Desktop and check that codeguard-lab:1 is installed.')
+      }
+      return
+    }
     try{
       const current=new Worker('runner.js',{type:'module'})
       worker=current
@@ -221,7 +286,7 @@ int main() {
       byId('liveOption').hidden=!canAsk||isNative()
       live.checked=active==='Python' 
       button.textContent=runLabel()
-      byId('loadNative').hidden=!isNative()
+      byId('loadNative').hidden=false
       byId('inputLabel').textContent=isNative()?'Input · separate values with spaces or new lines':active==='Python'?'Input · one line per input()':'Input · readline() or readAll()'
       byId('limits').textContent=(isNative()?'JSCPP · '+active+' subset · 32 MiB':active==='Python'?'Skulpt · Python 3 subset · 32 MiB':'QuickJS · 16 MiB')+' · 2 s · Local execution'
       if(panel.classList.contains('expanded'))byId('expandOutput').click()
@@ -229,18 +294,15 @@ int main() {
       output.textContent=''
     }
     const enabled=supported.includes(language)
-    button.hidden=!enabled
-    byId('toggleConsole').hidden=false
-    again.hidden=!enabled
+    button.hidden=byId('toggleConsole').hidden=again.hidden=false
     byId('liveOption').hidden=!enabled||!canAsk||isNative()
-    if(!enabled){byId('limits').textContent='Data preview · Run programs in Project Lab';byId('inputLabel').textContent='Input data'}
     if(!enabled){
-      if(worker)finish('Stopped','Language changed.')
-      panel.hidden=true
-      byId('toggleConsole').setAttribute('aria-expanded','false')
+      byId('limits').textContent=active==='JSON'?'JSON data · Validate, format and visualize':'Local Docker · codeguard-lab:1 · 45 s maximum'
+      byId('inputLabel').textContent=active==='JSON'?'Optional data for charts':'Program input · standard input'
     }
   }
   window.syncConsole(lang.value)
+  open()
 })()
 
 /* Project Lab diagnostics. Only navigate to files in the current project.
