@@ -6,6 +6,41 @@ bad={'Python':'print("broken)','JavaScript':'const x = ;','TypeScript':'const x:
      'Java':'public class Main { public static void main(String[] args){ int n = ; } }',
      'C#':'class Program { static void Main(){ int x=; } }',
      'Go':'package main\nfunc main(){x := }','PHP':'<?php $x = ;','JSON':'{"x":1,}'}
+repair_cases={
+ 'Python':('print("broken)','print("broken")'),
+ 'JavaScript':('print(readline())','console.log(readline())'),
+ 'TypeScript':('print(42)','console.log(42)'),
+ 'JSON':('{"x":[1,],}','{"x":[1]}')}
+for key,good in {
+ 'C':'int main(void){return 0;}',
+ 'C++':'int main(){return 0;}',
+ 'Java':'public class Main { public static void main(String[] args){ return; } }',
+ 'C#':'class Program { static void Main(){ return; } }',
+ 'Go':'package main\nfunc main(){return}',
+ 'PHP':'<?php function value(){return 42;} echo value();'
+}.items():
+    repair_cases[key]=(good.replace('return','return return'),good)
+
+def check_repair(page,language):
+    original,expected=repair_cases[language]
+    page.select_option('#lang',language)
+    page.evaluate('(s)=>{code.value=s;dirty()}',original)
+    page.evaluate("document.querySelector('#stdin').value='42'")
+    page.click('#fixErrors')
+    page.wait_for_function("!document.querySelector('#fixErrors').disabled",timeout=300000)
+    status=page.inner_text('#repairStatus')
+    assert page.evaluate('code.value')==expected,(status,page.evaluate('code.value'))
+    assert ('JSON validated' if language=='JSON' else 'Passed for supplied input') in status,status
+    assert not page.locator('#list article.Error').count()
+    page.click('#repairStatus button')
+    for selector,text in [('#oldDoc',original),('#newDoc',expected)]:
+        assert page.locator(selector+' span').all_text_contents()==[
+            f'{i}  {line}' for i,line in enumerate(text.split('\n'),1)]
+    page.keyboard.press('Escape')
+    page.click('#undoEdit')
+    assert page.evaluate('code.value')==original,'Undo failed'
+    print(language,'repair, compare and undo PASS',flush=True)
+
 fail=[]
 with sync_playwright() as p:
     opts={'executable_path':os.environ['CHROMIUM_BIN']} if os.getenv('CHROMIUM_BIN') else {}
@@ -37,5 +72,10 @@ with sync_playwright() as p:
             except Exception as e:
                 fail.append(language)
                 print(language,'valid' if valid else 'invalid','FAIL',str(e)[:160],flush=True)
+        try:
+            check_repair(page,language)
+        except Exception as e:
+            fail.append(language)
+            print(language,'repair FAIL',str(e)[:250],flush=True)
     browser.close()
 if fail:sys.exit('Failed or unavailable: '+', '.join(sorted(set(fail))))
