@@ -118,7 +118,7 @@ function Results({items,state,engine,message,jump,fix,preview,previous}: Review)
       {visible.slice(0,limit).map((item,i)=>
         <article className={item.type} key={filter+":"+i}>
           <div className="row"><span className="dot"/>{item.type}
-            <button className="end" onClick={()=>jump(item.n)}>Line {item.n+1} ↗</button>
+             {item.n>=0?<button className="end" onClick={()=>jump(item.n)}>Line {item.n+1} ↗</button>:<span className="end">See console</span>}
           </div>
           <h3>{item.title}</h3>{item.title==="Python syntax" && <p>{item.msg}</p>}<Lesson item={item}/>
           <Repair item={item} fix={fix} value={inputs.get(item)||''} setValue={v=>setInputs(new Map(inputs).set(item,v))}/>
@@ -126,12 +126,12 @@ function Results({items,state,engine,message,jump,fix,preview,previous}: Review)
       {visible.length>limit && <button onClick={()=>setLimit(limit+50)}>Show more findings</button>}
       {!visible.length && <div className="empty">
         <h3>{state==='failed'?'Check interrupted':state==='checking'?'Checking your code…':
-             state==='ready'?'Ready to analyze':items.length?'No matches':'No issues detected'}</h3>
+             state==='ready'?'Ready to analyze':items.length?'No matches':'No static findings'}</h3>
         <p>{message || (items.length?'This filter hides the current findings.':'Run your own tests to verify behavior.')}</p>
         {items.length>0 && <button style={{margin:'16px auto'}} onClick={()=>setFilter('All')}>Show all ({items.length})</button>}
       </div>}
     </div>
-    <footer><span className="dot"/>{engine==='Python API'?'Local Python parser · No code execution':'Browser checks · Static analysis'}</footer>
+    <footer><span className="dot"/>{engine==='Last run'?'Includes errors from the last run':engine==='Python API'?'Local Python parser · No code execution':'Browser checks · Static analysis'}</footer>
   </>
 }
 
