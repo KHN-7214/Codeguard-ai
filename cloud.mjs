@@ -77,11 +77,12 @@ function apply(data){
  }
  sessionStorage.setItem('cg.restored.history',JSON.stringify(data.history))
 }
-function restore(body){
+function restore(body,clearRecovery=false){
  validate(body)
  const old=snapshot()
  try{apply(body)}catch(e){apply(old);throw e}
  window.cgRestoring=true
+ if(clearRecovery)sessionStorage.removeItem("cg.workspace.recovery.v1")
  location.reload()
  return 'Restoring…'
 }
@@ -98,7 +99,7 @@ el('backupFile').onchange=()=>run(async()=>{
 })
 // Explicit local data deletion: no account or cloud request, no auth storage removal.
 const privacy=document.createElement('details')
-privacy.innerHTML='<summary>Local workspace privacy</summary><p>Close other CodeGuard tabs and export a JSON backup before clearing. This removes saved snapshots, analysis history, practice activity, Lab draft, Lab versions and UI preferences in this tab/browser. Cloud backup and sign-in remain unchanged.</p><button id="clearLocalWorkspace" type="button">Clear local workspace data</button>'
+privacy.innerHTML='<summary>Local workspace privacy</summary><p>Close other CodeGuard tabs and export a JSON backup before clearing. This removes saved snapshots, analysis history, practice activity, Lab draft, Lab versions, editor recovery checkpoint and UI preferences in this tab/browser. Cloud backup and sign-in remain unchanged.</p><button id="clearLocalWorkspace" type="button">Clear local workspace data</button>'
 panel.append(privacy)
 el('clearLocalWorkspace').onclick=()=>{
  if(!confirm('Permanently clear saved CodeGuard data on this browser? Export a backup first. Cloud account and backup will not be deleted.'))return
@@ -106,7 +107,7 @@ el('clearLocalWorkspace').onclick=()=>{
  try{
   const empty={version:2,history:[],lab:null,labHistory:null}
   for(const k of fields)empty[k]=null
-  restore(empty)
+  restore(empty,true)
  }catch(e){status.textContent='Could not clear local data: '+e.message}
 }
 function check(result){

@@ -2,7 +2,7 @@
 from pathlib import Path
 import re
 
-ASSETS=tuple('index.html manifest.webmanifest guard.svg app-icon.svg sw.js app.js lab.js console.js cloud.js review.js runner.js format.js data-tools.js home.css lab.css polish.css visual.css workspace.css offline.js quality.js advanced.css structured.js panes.js diagnostics.js'.split())
+ASSETS=tuple('index.html manifest.webmanifest guard.svg app-icon.svg sw.js app.js lab.js console.js cloud.js review.js runner.js format.js data-tools.js home.css lab.css polish.css visual.css workspace.css offline.js quality.js advanced.css structured.js panes.js diagnostics.js workspace-tools.js'.split())
 
 def check_shell(root=Path('frontend')):
     """Reject partial builds and stale service-worker asset lists."""

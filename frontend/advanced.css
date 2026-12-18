@@ -34,3 +34,11 @@
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 
 #studio .workspaceMode:has(#paneSettings){display:flex}
+
+/* Bounded helper disclosures; keep the established workspace layout. */
+#workspaceSamples,#workspaceRecovery{max-width:100%;min-width:0;font-size:13px}
+#workspaceSamples summary,#workspaceRecovery summary{cursor:pointer;color:var(--mint);padding:8px}
+#workspaceSamples[open],#workspaceRecovery[open]{flex:1 0 100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+#workspaceSamples .row,#workspaceRecovery .row{flex-wrap:wrap;gap:8px}
+#workspaceRecovery input[type=checkbox]{width:auto;accent-color:var(--mint)}
+#workspaceRecovery label{display:inline-flex;align-items:center;gap:7px}

@@ -23,7 +23,7 @@ with sync_playwright() as p:
     page.click('#offlineSave')
     page.wait_for_function("document.querySelector('#offlineState').textContent.startsWith('Offline copy ready')",timeout=120000)
     page.wait_for_function('Boolean(navigator.serviceWorker.controller)')
-    assert page.evaluate("""async()=>{const cache=await caches.open('cg-shell-7.0');return !!(await cache.match('/diagnostics.js'))}""")
+    assert page.evaluate("""async()=>{const keys=(await caches.keys()).filter(k=>k.startsWith('cg-shell-'));if(keys.length!==1)return false;const cache=await caches.open(keys[0]);return !!(await cache.match('/diagnostics.js'))}""")
     # Reload the actual cached shell, then execute a browser-only JavaScript program.
     page.evaluate("location.hash='#workspace'")
     page.wait_for_selector('#lang')

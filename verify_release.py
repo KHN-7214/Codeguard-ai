@@ -72,6 +72,7 @@ def plan(profile,live_ai=False):
         python('Phase 5 resizing and mobile width','Real Chromium','test_phase5.py',timeout=420),
         python('Phase 6 local backup and privacy','Real Chromium / Neon blocked','test_phase6.py',timeout=420),
         python('Phase 7 readiness and offline shell','Real Chromium / actual local API','test_phase7.py',timeout=420),
+        python('Phase 8 examples and recovery','Real Chromium / '+('Docker and browser execution' if docker else 'browser execution and sample loading'),'test_phase8.py',*docker_args,timeout=900),
         python('Live Ollama solve, debug and cost','Real Ollama / Docker','ai_quality.py',timeout=1800,skip='' if live_ai else 'Opt in to live AI checks.'),
         python('Live Ollama cases, project edits and alternatives','Real Ollama / Docker','live_ai_phases.py',timeout=1800,skip='' if live_ai else 'Opt in to live AI checks.'),
         Stage('Live Neon / hosted deployment','External services',(),skip='Not part of local verification. No data or deployment changes.'),
