@@ -8,6 +8,7 @@ lock=threading.Lock()
 model='qwen2.5-coder:3b'
 suffixes={'JavaScript':'js','TypeScript':'ts','Python':'py','C':'c','C++':'cpp','C#':'cs','Java':'java','Go':'go','PHP':'php'}
 instructions={
+ 'repair':'Fix only the reported failure, preserving logic, input, output and indentation.',
  'chat':'Act as a concise coding tutor. Answer the latest question using the current project and recent turns. Explain reasoning with concrete examples. Ask for missing requirements when needed.',
  'translate':'Translate the complete entry file to the specified target language. Use idiomatic standard libraries. Preserve input, output, interfaces and edge cases. Return one fenced code block followed by porting notes and unsupported dependencies.',
  'document':'Return the complete entry file with idiomatic documentation and useful comments. Preserve behavior. Describe parameters, return values, exceptions and assumptions. Use one fenced code block.',
@@ -76,8 +77,9 @@ def validate(job):
     entry=job.get('entry')
     if not isinstance(entry,str) or entry not in files:raise ValueError('Select the entry file.')
     lang=job.get('language')
-    if lang not in suffixes or not entry.endswith('.'+suffixes[lang]):raise ValueError('Choose a runnable entry file.')
     action=job.get('action')
+    ext='json' if lang=='JSON' and action=='repair' else suffixes.get(lang)
+    if not ext or not entry.endswith('.'+ext):raise ValueError('Choose a runnable entry file.')
     if action not in ('run','trace',*instructions):raise ValueError('Unknown operation.')
     if action=='trace' and lang not in ('Python','JavaScript'):raise ValueError('Choose a Python or JavaScript entry for trace replay.')
     if not isinstance(job.get('input'),str) or not isinstance(job.get('question',''),str):raise ValueError('Invalid input.')
@@ -142,11 +144,13 @@ def ai(job,prepare_chat=False):
     style=job.get('level','intermediate')
     if style not in styles:raise ValueError('Unknown explanation level.')
     task+=' '+styles[style]
+    if job['action']=='repair':
+        task=instructions['repair']+' Return ONLY a JSON array of 1 to 8 edits, each {"before":"exact unique original line including indentation","after":"corrected line including indentation"}. Escape newlines within strings. No Markdown, deletion, explanations or placeholders. The question contains diagnostics.'
     payload={k:job.get(k) for k in ('language','question')}
     if job['action']!='solve':payload.update(entry=job['entry'],files=job['files'])
     if job['action'] in ('debug','optimize'):
         task+=' Label the code fence with '+suffixes[job['language']]+'.' if job['language']!='Python' else ' Label the code fence with python.'
-    if job['action']=='debug' and job.get('input'):
+    if job['action'] in ('debug','repair') and job.get('input'):
         payload['sample_input']=job['input'][:800]
         if len(job['input'])>800:payload['input_truncated']=True
     if job['action']=='debug' and job.get('diagnostic'):
@@ -257,6 +261,7 @@ async def endpoint(request:Request):
     try:
         job=json.loads(body)
         validate(job)
+        if hosted.enabled() and job['action']=='repair':raise ValueError('Automatic repair requires local Ollama.')
         if hosted.enabled():return await run_in_threadpool(hosted.dispatch,request.headers.get('authorization',''),job)
         if job['action']=='chat' and job.get('stream') is True:
             from fastapi.responses import StreamingResponse
