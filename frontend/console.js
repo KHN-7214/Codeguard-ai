@@ -52,7 +52,10 @@
   }
   function arm(){
     armedAt=performance.now()
-    timer=setTimeout(()=>finish('Timed out','Execution time limit reached.'),Math.max(0,budget))
+    timer=setTimeout(()=>{
+      finish('Timed out','Execution time limit reached.')
+      window.recordExecution(executedSource,active,'Timed out','Execution time limit reached.','Check loop conditions and try a smaller input.')
+    },Math.max(0,budget))
   }
   function send(end){
     if(!worker||!channel||!waiting)return
@@ -203,6 +206,7 @@ int main() {
           return
         }
         finish(data.state,data.error,data.output)
+        window.recordExecution(source,active,data.state,data.error||'',errors.textContent.split('Tip: ')[1])
       }
       current.onerror=()=>{if(worker===current)finish('Unavailable','Restart start.cmd and refresh to load the runtime.')}
       channel=canAsk&&!isNative()&&live.checked?new SharedArrayBuffer(8+16384):null
@@ -225,7 +229,11 @@ int main() {
       output.textContent=''
     }
     const enabled=supported.includes(language)
-    button.hidden=byId('toggleConsole').hidden=!enabled
+    button.hidden=!enabled
+    byId('toggleConsole').hidden=false
+    again.hidden=!enabled
+    byId('liveOption').hidden=!enabled||!canAsk||isNative()
+    if(!enabled){byId('limits').textContent='Data preview · Run programs in Project Lab';byId('inputLabel').textContent='Input data'}
     if(!enabled){
       if(worker)finish('Stopped','Language changed.')
       panel.hidden=true
