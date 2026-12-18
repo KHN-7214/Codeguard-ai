@@ -93,7 +93,7 @@ const code=window.mountEditor(editorHost,dirty,()=>analyze(true))
 const jump=n=>code.jump(n)
 let previous=[]
 function editHistory(back){
- if(code.history(back)){previous=[];analyze()}
+ if(code.history(back)){repairStatus.textContent='';previous=[];analyze()}
  else toast(back?'Nothing to undo':'Nothing to redo')
 }
 undoEdit.onclick=()=>editHistory(true)
@@ -170,6 +170,7 @@ function applyBatch(selected,source,version,compare=false){
  }
  if(!applied.length)return
  const candidate=rows.join('\n')
+ if(compare==='candidate')return candidate
  if(/Script$/.test(lang.value)&&window.scanScript(candidate,lang.value).some(x=>x.title.endsWith(' syntax'))){
    return toast('The edit would introduce invalid syntax. Review the fixes individually.')
  }
@@ -292,35 +293,144 @@ const versionTag=document.createElement('span')
 versionTag.textContent='Studio 3'
 runButton.before(actionBar)
 actionBar.append(versionTag,fixButton,runButton)
+const repairStatus=document.createElement('div')
+repairStatus.id='repairStatus'
+repairStatus.setAttribute('role','status')
+scoreBox.before(repairStatus)
+
+async function repairLab(action,language,source,input,diagnostic=''){
+ if(location.hostname!=='127.0.0.1')throw Error('Start the local launcher for Docker and Ollama.')
+ const name=source.match(/\bpublic\s+(?:final\s+)?class\s+(\w+)/)?.[1]||source.match(/\bclass\s+(\w+)/)?.[1]||'Main'
+ const entry=(language==='Java'?name:'main')+'.'+languages[language]
+ const response=await fetch('/api/lab',{method:'POST',signal:AbortSignal.timeout(120000),
+  headers:{'Content-Type':'application/json','X-CodeGuard':'local'},
+  body:JSON.stringify({action,language,entry,files:{[entry]:source},input,question:diagnostic.slice(0,900)})})
+ const result=await response.json()
+ if(!response.ok||typeof result.output!=='string'||typeof result.error!=='string')
+  throw Error(result.detail||'Local verification unavailable.')
+ return result
+}
+
+function sandboxCheck(source,language,input){
+ return new Promise((resolve,reject)=>{
+  const worker=new Worker('runner.js',{type:'module'})
+  const stop=()=>{clearTimeout(timer);worker.terminate()}
+  const timer=setTimeout(()=>{stop();reject(Error('Sandbox timed out.'))},15000)
+  worker.onerror=()=>{stop();reject(Error('Sandbox unavailable.'))}
+  worker.onmessage=({data})=>{
+   stop()
+   if(data.state==='Finished'&&data.error==='')resolve('')
+   else if(data.state!=='Error'||/InternalError: interrupted/.test(data.error))reject(Error('Sandbox stopped. Retry when the runtime is available.'))
+   else resolve(data.error||'Execution incomplete. Check the input.')
+  }
+  worker.postMessage({source,language,input})
+ })
+}
+
+async function checkCorrection(source,language,input){
+ if(language==='JSON'){
+  try{JSON.parse(source);return ''}catch(e){return e.message}
+ }
+ let findings
+ if(language==='Python'){
+  const r=await fetch(endpoint,{method:'POST',body:source,signal:AbortSignal.timeout(15000)})
+  if(!r.ok)throw Error('Python parser unavailable.')
+  findings=await r.json()
+ }else findings=scan(source,language)
+ const errors=findings.filter(i=>i.type==='Error'||['Zero-valued divisor','Possible zero divisor'].includes(i.title))
+ if(errors.length)return errors.map(i=>'Line '+(i.n+1)+' '+i.title+' '+i.msg).join('\n')
+ if(language==='Python'||language==='JavaScript')return sandboxCheck(source,language,input)
+ const result=await repairLab('run',language,source,input)
+ return result.error?result.error+'\n'+result.output:''
+}
+
+// Only replace exact, unique lines. Never import a generated whole-file rewrite.
+function applyRepairLines(source,answer){
+ const edits=JSON.parse(answer.trim().replace(/^```json\s*|\s*```$/g,''))
+ const lines=source.split('\n'),seen=new Set()
+ if(!Array.isArray(edits)||!edits.length||edits.length>8)throw Error('Expected 1–8 edits.')
+ const updated=lines.slice()
+ for(const {before,after} of edits){
+  const n=lines.indexOf(before)
+  if(n<0||n!==lines.lastIndexOf(before)||seen.has(n)||!before.trim()||
+     typeof after!=='string'||!after.trim()||after===before||after.includes('...')||
+     /^\s*(?:\/\/|#|\/\*)/.test(after)||after.includes('\r')||
+     (before.length>40&&after.length<before.length/2)||
+     after.length>before.length+500||after.split('\n').length>6)
+    throw Error('Incomplete or ambiguous edit.')
+  seen.add(n)
+  updated[n]=after
+ }
+ return updated.join('\n')
+}
+
 fixButton.onclick=async()=>{
- const before=code.value,language=lang.value
- if(!before.trim())return toast('Enter code first or choose Load example.')
+ const before=code.value,l=lang.value,field=document.getElementById('stdin'),input=field.value
+ if(!before.trim())return toast('Enter code first.')
+ const version=sequence+1
+ let changed=false
+ const invalidate=()=>{changed=true;show('Input changed. Check again.')}
+ field.addEventListener('input',invalidate)
+ const current=()=>!changed&&sequence===version&&before===code.value&&l===lang.value&&input===field.value
+ const show=text=>{repairStatus.textContent=text}
  fixButton.disabled=true
+ show('Checking the original…')
  try{
-  const request=sequence+1
   await analyze()
-  if(request!==sequence||before!==code.value||lang.value!==language)return
-  if(adaptDivision(before,language)){
-    previewProgram(before,language,adaptDivision(before,language))
-    return
+  if(!current())return
+  let count=issues.filter(i=>i.type==='Error').length
+  const ready=issues.filter(i=>i.type==='Error'&&i.replacement!==undefined)
+  let source=before,diagnostic=issues.map(i=>i.title+' '+i.msg).join('\n')
+  let candidate=l==='JSON'?before.replace(/"(?:\\.|[^"\\])*"|,(?=\s*[}\]])/g,v=>v===','?'':v)
+   :ready.length?applyBatch(ready,before,version,'candidate'):null
+  if(!candidate||candidate===before){
+   candidate=null
+   if(!count){
+    show('Checking for execution errors…')
+    diagnostic=await checkCorrection(before,l,input)
+    if(!current())return
+    if(!diagnostic)return show('No failure found for this input. Code unchanged.')
+    count=1
+   }
   }
-  const ready=issues.filter(item=>item.type!=='Info'&&item.replacement!==undefined)
-  if(ready.length)return applyBatch(ready,before,sequence,true)
-  if(language==='JSON'){
-   const fix=repairs.querySelector('button')
-   if(fix)return fix.click()
+  for(let attempt=1;attempt<=2;attempt++){
+   if(!current())return
+   if(!candidate){
+    show('Repair '+attempt+'/2 · Asking local Ollama…')
+    const result=await repairLab('repair',l,source,input,diagnostic)
+    if(!current())return
+    if(result.error)throw Error(result.error)
+    try{candidate=applyRepairLines(source,result.output)}
+    catch(e){diagnostic='Return only exact line edits as JSON. '+diagnostic;continue}
+   }
+   if(candidate===before){candidate=null;continue}
+   show('Repair '+attempt+'/2 · '+(l==='JSON'?'Validating JSON…':'Verifying in sandbox…'))
+   diagnostic=await checkCorrection(candidate,l,input)
+   if(!current())return
+   if(diagnostic){source=candidate;candidate=null;continue}
+   document.getElementById('clearOutput').click()
+   code.replace(candidate)
+   const after=code.value
+   await analyze()
+   if(code.value!==after||lang.value!==l||input!==field.value||changed)return
+   show((l==='JSON'?'JSON validated':'Passed for supplied input')+' · '+(count===1?'1 issue cleared':count+' issues cleared')+' ')
+   const compare=document.createElement('button')
+   compare.textContent='Compare changes'
+   compare.onclick=()=>{
+    compareDocs(before,after,()=>{})
+    confirmDiff.hidden=true
+    diffDialog.addEventListener('close',()=>{confirmDiff.hidden=false},{once:true})
+   }
+   repairStatus.append(compare)
+   return
   }
-  if(issues.some(i=>i.divisor)){
-   const input=await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(document.querySelector('#list .repair input')))))
-   if(input){input.scrollIntoView({block:'center'});input.focus();return toast('Enter the intended nonzero divisor and choose Apply fix.')}
-  }
-  if(!issues.length&&language==='Python'&&!document.querySelector('#checkSummary:not([hidden])'))return toast('Python checks unavailable. Check the launcher.')
-  if(!issues.length&&language==='JSON')return toast('The JSON is valid.')
-  if(!issues.length)repairs.append('No automatic edit found. Run to check behavior. ')
-  repairs.scrollIntoView({block:'center'})
-  repairs.querySelector('button')?.focus({preventScroll:true})
-  toast(issues.length?'Review the suggested fixes or request a local AI preview.':'No static fix found. Check your input and run the program.')
- }finally{fixButton.disabled=false}
+  show('Unverified after two attempts. Original kept. '+diagnostic.slice(0,160))
+ }catch(e){show('Verification unavailable. '+e.message.slice(0,180))}
+ finally{
+  field.removeEventListener('input',invalidate)
+  if(!current()&&code.value===before)show('Code, input or analysis changed. Check again.')
+  fixButton.disabled=false
+ }
 }
 function repairOptions(src,l){
  repairs.replaceChildren()
@@ -442,6 +552,7 @@ async function analyze(manual=false){
  if(saved[0]?.src!==code.value||saved[0]?.l!==lang.value)saved.unshift({src:code.value,l:lang.value,time:new Date().toLocaleTimeString()});saved.length=Math.min(saved.length,20)
 }
 function dirty(){
+ repairStatus.textContent=""
  runtimeFinding=null
  previous=[]
  sequence++
