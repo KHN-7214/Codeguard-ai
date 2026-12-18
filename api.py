@@ -15,6 +15,8 @@ async def worker_isolation(request: Request, call_next):
     response = await call_next(request)
     response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
     response.headers["Cross-Origin-Embedder-Policy"] = "require-corp"
+    if not enabled() and (request.url.path=='/' or request.url.path.endswith(('.js','.css','.html'))):
+        response.headers['Cache-Control']='no-store'
     return response
 
 @app.get("/favicon.ico", include_in_schema=False)
@@ -25,7 +27,7 @@ def icon():
 
 @app.get("/health")
 def health():
-    return {"ok": True}
+    return {"ok": True, "analyzer": "checks-2"}
 
 @app.post("/api/python")
 async def analyze(request: Request):
@@ -80,6 +82,21 @@ async def analyze(request: Request):
             # Track numeric literals through straight-line assignments only.
             # Forget facts across branches, calls and other possible writes.
             known = {}
+            def number(expr,depth=0):
+                if depth>12:return None
+                if isinstance(expr,ast.Constant) and type(expr.value) in (int,float):
+                    return expr.value
+                if isinstance(expr,ast.Name) and expr.id in known:
+                    return known[expr.id][0]
+                if isinstance(expr,ast.UnaryOp) and isinstance(expr.op,(ast.USub,ast.UAdd)):
+                    v=number(expr.operand,depth+1)
+                    if v is not None:
+                        return -v if isinstance(expr.op,ast.USub) else v
+                if isinstance(expr,ast.BinOp) and isinstance(expr.op,(ast.Add,ast.Sub)):
+                    a,b=number(expr.left,depth+1),number(expr.right,depth+1)
+                    if a is not None and b is not None and abs(a)<2**53 and abs(b)<2**53:
+                        return a+b if isinstance(expr.op,ast.Add) else a-b
+                return None
             for statement in suite:
                 if len(issues) >= 100:
                     break
@@ -118,14 +135,14 @@ async def analyze(request: Request):
                         if len(issues)>=100:
                             break
                 targets=statement.targets if isinstance(statement,ast.Assign) else [statement.target] if isinstance(statement,ast.AnnAssign) else []
-                fact=None
-                if isinstance(value,ast.Constant) and type(value.value) in (int,float):
-                    fact=(value.value,statement.lineno)
-                elif isinstance(value,ast.Name):
-                    fact=known.get(value.id)
-                if fact and all(isinstance(t,ast.Name) for t in targets):
+                constant=number(value)
+                if targets and all(isinstance(t,ast.Name) for t in targets) and not any(
+                        isinstance(x,(ast.Call,ast.NamedExpr,ast.Yield,ast.Await)) for x in ast.walk(value)):
                     for target in targets:
-                        known[target.id]=fact
+                        if constant is None:
+                            known.pop(target.id,None)
+                        else:
+                            known[target.id]=(constant,statement.lineno)
                 else:
                     known.clear()
             for index,stmt in enumerate(suite[:-1]):
@@ -179,6 +196,7 @@ async def analyze(request: Request):
         if isinstance(node,ast.BinOp) and isinstance(node.op,(ast.Div,ast.FloorDiv,ast.Mod)) and isinstance(node.right,ast.Constant) and node.right.value==0:
             warn(node.right,"Zero divisor","A zero divisor raises ZeroDivisionError. Enter the nonzero value you intended, or guard against zero.")
             issue = issues[-1]
+            issue["type"]="Error"
             op = {ast.Div:"/",ast.FloorDiv:"//",ast.Mod:"%"}[type(node.op)]
             issue["example"] = f'if divisor == 0:\n    print("Cannot divide by zero")\nelse:\n    print(value {op} divisor)'
             raw = lines[node.right.lineno-1].encode()
