@@ -69,6 +69,7 @@ async def serve(port=8000, open_tab=False, smoke=False, diagnose=False):
             print('Analyzer verified: zero divisor detected on line 3.',flush=True)
             if diagnose:url+='?verify=workspace#workspace'
             print('CodeGuard ready at '+url+'  Keep this terminal open. Ctrl+C stops the server.',flush=True)
+            if open_tab and not diagnose:url+='?studio=3#workspace'
             if open_tab:
                 try: await asyncio.to_thread(webbrowser.open,url)
                 except (OSError,webbrowser.Error):print('Open the address above in your browser.')
