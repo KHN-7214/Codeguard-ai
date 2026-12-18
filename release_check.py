@@ -9,7 +9,7 @@ from unittest.mock import patch
 import httpx
 import uvicorn
 
-ASSETS=set('manifest.webmanifest app-icon.svg sw.js offline.js index.html guard.svg app.js lab.js console.js cloud.js review.js runner.js format.js data-tools.js home.css lab.css polish.css visual.css workspace.css'.split())
+from release_assets import ASSETS, check_shell
 
 async def test(url,key):
     async with httpx.AsyncClient(base_url=url,trust_env=False,timeout=12) as client:
@@ -23,6 +23,7 @@ async def test(url,key):
             assert path.is_file() and not path.is_symlink(), asset
             res=await client.get('/'+asset)
             assert res.status_code==200 and res.content==path.read_bytes(), asset
+        assert (await client.post('/api/local-status')).status_code==403
         for path in ['/docs','/openapi.json','/.env','/api.py']:
             assert (await client.get(path)).status_code==404,path
         assert (await client.post('/api/python',content=b'x'*100001)).status_code==413
@@ -40,6 +41,7 @@ async def test(url,key):
 
 async def main():
     if not __debug__:raise RuntimeError('Tests require Python assertions')
+    check_shell()
     key=secrets.token_hex(32)
     with patch.dict(os.environ,{'CG_HOSTED':'1','CG_EDGE_KEY':key}), socket.socket() as sock:
         sock.bind(('127.0.0.1',0))

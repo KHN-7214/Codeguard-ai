@@ -3,6 +3,8 @@ import asyncio
 import socket
 import sys
 import webbrowser
+from pathlib import Path
+from release_assets import check_shell
 from contextlib import contextmanager
 
 import httpx
@@ -26,6 +28,7 @@ def listener(port):
         yield sock
 
 async def verify(url):
+    assets=check_shell()
     async with httpx.AsyncClient(base_url=url, trust_env=False, timeout=6) as client:
         status=await client.get('/health')
         if status.status_code!=200 or status.json().get('ok') is not True:
@@ -44,10 +47,10 @@ async def verify(url):
         page=await client.get('/')
         if page.status_code!=200 or 'CodeGuard AI' not in page.text:
             raise RuntimeError('Homepage unavailable. Check the local build and CG_HOSTED settings.')
-        for asset in ('app.js','review.js','lab.js','cloud.js','runner.js'):
-            res=await client.head('/'+asset)
-            if res.status_code!=200 or not int(res.headers.get('content-length',0)):
-                raise RuntimeError('Missing '+asset+'. Run npm.cmd run repair.')
+        for asset in assets:
+            res=await client.get('/'+asset)
+            if res.status_code!=200 or res.content!=(Path('frontend')/asset).read_bytes():
+                raise RuntimeError('Missing or mismatched '+asset+'. Run npm.cmd run repair.')
 
 async def serve(port=8000, open_tab=False, smoke=False, diagnose=False):
     with listener(port) as sock:

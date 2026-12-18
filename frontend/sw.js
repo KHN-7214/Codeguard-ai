@@ -1,6 +1,6 @@
 // Cache the public app shell only. Never intercept code submissions, accounts or downloads.
-const VERSION='cg-shell-6.6'
-const PUBLIC=['/','/manifest.webmanifest','/guard.svg','/app-icon.svg','/app.js','/lab.js','/console.js','/cloud.js','/review.js','/runner.js','/format.js','/data-tools.js','/home.css','/lab.css','/polish.css','/visual.css','/workspace.css','/offline.js','/quality.js','/advanced.css','/structured.js','/panes.js']
+const VERSION='cg-shell-7.0'
+const PUBLIC=['/','/manifest.webmanifest','/guard.svg','/app-icon.svg','/app.js','/lab.js','/console.js','/cloud.js','/review.js','/runner.js','/format.js','/data-tools.js','/home.css','/lab.css','/polish.css','/visual.css','/workspace.css','/offline.js','/quality.js','/advanced.css','/structured.js','/panes.js','/diagnostics.js']
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(VERSION)
  await cache.addAll(PUBLIC.map(path=>new Request(path,{cache:'reload',credentials:'omit'})))

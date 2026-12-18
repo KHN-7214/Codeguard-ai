@@ -29,6 +29,22 @@ def icon():
 def health():
     return {"ok": True, "analyzer": "checks-2"}
 
+@app.post("/api/local-status", include_in_schema=False)
+def local_readiness(request: Request):
+    # Same loopback/origin boundary as the local Lab; unavailable on hosted deployments.
+    port=(request.scope.get('server') or ('',8000))[1] or 8000
+    local=f'127.0.0.1:{port}'
+    if (enabled() or request.headers.get('host')!=local or
+            request.headers.get('origin')!='http://'+local or
+            request.headers.get('x-codeguard')!='local' or
+            not request.client or request.client.host!='127.0.0.1'):
+        raise HTTPException(403,'Use the local CodeGuard launcher.')
+    from local_status import readiness
+    result=readiness()
+    if result is None:
+        raise HTTPException(429,'A readiness check is already running.')
+    return result
+
 @app.post("/api/python")
 async def analyze(request: Request):
     data = bytearray()

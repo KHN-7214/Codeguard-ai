@@ -228,3 +228,6 @@ frontend/format.js*
 frontend/runner.js*
 frontend/data-tools.js*
 frontend/cloud.js*
+
+# Local verification reports (not user data or release artifacts)
+/reports/
