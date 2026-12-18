@@ -77,6 +77,57 @@ async def analyze(request: Request):
             suite = getattr(node,field,None)
             if not isinstance(suite,list):
                 continue
+            # Track numeric literals through straight-line assignments only.
+            # Forget facts across branches, calls and other possible writes.
+            known = {}
+            for statement in suite:
+                if len(issues) >= 100:
+                    break
+                if not isinstance(statement,(ast.Assign,ast.AnnAssign,ast.Expr,ast.Return)):
+                    known.clear()
+                    continue
+                value=statement.value
+                if value is None:
+                    known.clear()
+                    continue
+                expr=value
+                if isinstance(expr,ast.Call) and isinstance(expr.func,ast.Name) and expr.func.id=='print':
+                    expr=ast.Tuple(elts=expr.args,ctx=ast.Load())
+                if known and not any(isinstance(x,(ast.Call,ast.NamedExpr,ast.Lambda,ast.comprehension,
+                        ast.IfExp,ast.BoolOp,ast.Yield,ast.Await)) for x in ast.walk(expr)):
+                    for opnode in ast.walk(expr):
+                        if not isinstance(opnode,ast.BinOp) or not isinstance(opnode.op,(ast.Div,ast.FloorDiv,ast.Mod)):
+                            continue
+                        right=opnode.right
+                        if not isinstance(right,ast.Name) or right.id not in known or known[right.id][0]!=0:
+                            continue
+                        left=opnode.left
+                        numeric=isinstance(left,ast.Name) and left.id in known or (
+                            isinstance(left,ast.Constant) and type(left.value) in (int,float))
+                        if isinstance(opnode.op,ast.Mod) and not numeric:
+                            continue  # '%' can perform string formatting.
+                        name=right.id
+                        origin=known[name][1]
+                        issue=dict(n=right.lineno-1,type="Error" if numeric else "Warning",
+                            title="Zero divisor",
+                            msg=f"{name} was set to zero on line {origin}. Numeric division or remainder by zero raises ZeroDivisionError.",
+                            hint=f"Check the assignment to {name} on line {origin}. Use a nonzero value or handle zero before this operation.")
+                        if isinstance(statement,ast.Expr) and statement.lineno==statement.end_lineno:
+                            issue["example"]=f'if {name} == 0:\n    print("Cannot divide by zero")\nelse:\n    '+lines[statement.lineno-1].strip()
+                        issues.append(issue)
+                        if len(issues)>=100:
+                            break
+                targets=statement.targets if isinstance(statement,ast.Assign) else [statement.target] if isinstance(statement,ast.AnnAssign) else []
+                fact=None
+                if isinstance(value,ast.Constant) and type(value.value) in (int,float):
+                    fact=(value.value,statement.lineno)
+                elif isinstance(value,ast.Name):
+                    fact=known.get(value.id)
+                if fact and all(isinstance(t,ast.Name) for t in targets):
+                    for target in targets:
+                        known[target.id]=fact
+                else:
+                    known.clear()
             for index,stmt in enumerate(suite[:-1]):
                 if isinstance(stmt,(ast.Return,ast.Raise,ast.Continue,ast.Break)):
                     warn(suite[index+1],"Unreachable statement","The previous statement exits this block before this line can run.")
