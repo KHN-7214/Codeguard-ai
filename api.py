@@ -63,6 +63,40 @@ async def analyze(request: Request):
             else:
                 issue.update(title="Assignment in a condition",replacement=candidate,
                              hint="Use == to compare. If assignment was intended, move it before the condition.")
+        if "replacement" not in issue and n<len(lines):
+            row=lines[n]
+            indent=row[:len(row)-len(row.lstrip())]
+            text=row.strip()
+            candidates=[]
+            # A message ending in a quote and ')' can be a damaged print call.
+            orphan=re.fullmatch(r"""([\w][\w .,!?/:+-]*)(["'])\s*\)""",text)
+            if orphan and ' ' in orphan[1]:
+                q=orphan[2]
+                candidates.append(('print('+q+orphan[1]+q+')',
+                    'The message has a closing quote and parenthesis but no opening print call. Wrap the text in print() with matching quotes.'))
+            if text.startswith('print('):
+                if text.endswith(')') and 'unterminated string' in e.msg:
+                    for quote in ['"',"'"]:
+                        if text.count(quote)==1:
+                            candidates.append((text[:-1]+quote+')','Close the string with a matching quote before the closing parenthesis.'))
+                if text.count('(')==text.count(')')+1:
+                    candidates.append((text+')','Close the print call with a matching parenthesis.'))
+            if 'was never closed' in e.msg and text and '#' not in text:
+                for end in [')',']','}']:
+                    candidates.append((text+end,'Close the unmatched delimiter.'))
+            if isinstance(e,IndentationError) and n and lines[n-1].rstrip().endswith(':'):
+                prev=lines[n-1]
+                candidates.append((text,'Indent the body under the preceding header.'))
+                indent=prev[:len(prev)-len(prev.lstrip())]+'    '
+            for suggestion,why in candidates:
+                revised=lines.copy()
+                revised[n]=indent+suggestion
+                try:
+                    compile("\n".join(revised),"input.py","exec")
+                except (SyntaxError,ValueError,RecursionError,OverflowError):
+                    continue
+                issue.update(replacement=revised[n],hint=why)
+                break
         if "replacement" not in issue:
             issue["hint"] = "Check the marked line and the line above for missing punctuation, indentation or unmatched brackets."
         return [issue]
@@ -131,6 +165,14 @@ async def analyze(request: Request):
                             hint=f"Check the assignment to {name} on line {origin}. Use a nonzero value or handle zero before this operation.")
                         if isinstance(statement,ast.Expr) and statement.lineno==statement.end_lineno:
                             issue["example"]=f'if {name} == 0:\n    print("Cannot divide by zero")\nelse:\n    '+lines[statement.lineno-1].strip()
+                        if isinstance(statement,ast.Expr) and isinstance(value,ast.Call) and len(value.args)==1 and value.args[0] is opnode and isinstance(value.func,ast.Name) and value.func.id=="print" and not value.keywords:
+                            row=lines[statement.lineno-1]
+                            if re.fullmatch(r"\s*print\s*\(\s*\w+\s*(?:/|//|%)\s*\w+\s*\)\s*(?:#.*)?",row):
+                                indent=row[:len(row)-len(row.lstrip())]
+                                issue["replacement"]=indent+issue.pop("example").replace("\n","\n"+indent)
+                        if "replacement" not in issue and right.lineno==right.end_lineno:
+                            row=lines[right.lineno-1].encode()
+                            issue["divisor"]=[row[:right.col_offset].decode(),row[right.end_col_offset:].decode()]
                         issues.append(issue)
                         if len(issues)>=100:
                             break
