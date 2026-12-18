@@ -80,7 +80,7 @@ def validate(job):
     action=job.get('action')
     ext='json' if lang=='JSON' and action=='repair' else suffixes.get(lang)
     if not ext or not entry.endswith('.'+ext):raise ValueError('Choose a runnable entry file.')
-    if action not in ('run','trace',*instructions):raise ValueError('Unknown operation.')
+    if action not in ('run','trace','check',*instructions):raise ValueError('Unknown operation.')
     if action=='trace' and lang not in ('Python','JavaScript'):raise ValueError('Choose a Python or JavaScript entry for trace replay.')
     if not isinstance(job.get('input'),str) or not isinstance(job.get('question',''),str):raise ValueError('Invalid input.')
     if action=='solve' and not job.get('question','').strip():raise ValueError('Enter your problem first.')
@@ -214,8 +214,18 @@ def generate(task,prompt):
     finally:conn.close()
 
 def container(job):
+    image='codeguard-lab:1'
+    if job['action']=='check':
+        # Pin the inspected image ID so an older runner cannot execute a check request.
+        inspected=subprocess.run(['docker','image','inspect','--format',
+            '{{.Id}} {{index .Config.Labels "org.codeguard.check-only"}}',image],
+            capture_output=True,text=True,timeout=10)
+        fields=inspected.stdout.split()
+        if inspected.returncode or len(fields)!=2 or fields[1]!='1':
+            raise ValueError('Rebuild the lab image using Verify-Windows.ps1 before checking code.')
+        image=fields[0]
     name='cg-'+uuid.uuid4().hex
-    args=['docker','run','--rm','--pull=never','-i','--name',name,'--network=none','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--pids-limit=128','--memory=768m','--cpus=1','--user=65534:65534','--tmpfs=/work:rw,exec,nosuid,nodev,size=256m,mode=1777','--tmpfs=/tmp:rw,nosuid,nodev,size=64m,mode=1777','codeguard-lab:1']
+    args=['docker','run','--rm','--pull=never','-i','--name',name,'--network=none','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--pids-limit=128','--memory=768m','--cpus=1','--user=65534:65534','--tmpfs=/work:rw,exec,nosuid,nodev,size=256m,mode=1777','--tmpfs=/tmp:rw,nosuid,nodev,size=64m,mode=1777',image]
     proc=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
     def feed():
         try:
@@ -261,7 +271,7 @@ async def endpoint(request:Request):
     try:
         job=json.loads(body)
         validate(job)
-        if hosted.enabled() and job['action']=='repair':raise ValueError('Automatic repair requires local Ollama.')
+        if hosted.enabled() and job['action'] in ('repair','check'):raise ValueError('Use the local launcher for this operation.')
         if hosted.enabled():return await run_in_threadpool(hosted.dispatch,request.headers.get('authorization',''),job)
         if job['action']=='chat' and job.get('stream') is True:
             from fastapi.responses import StreamingResponse
