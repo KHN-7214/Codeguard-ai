@@ -16,6 +16,23 @@ def checks():
         assert ai(job)['edits']==edits
     with patch('lab.generate',return_value=dict(output=json.dumps([dict(file='../bad.py',before='a',after='b')]),error='')):
         assert ai(job)['error']
+    with patch('lab.generate',return_value=dict(output=json.dumps({'edits':edits}),error='')) as mocked:
+        assert ai(job)['edits']==edits
+        assert mocked.call_args.kwargs['schema']['properties']['edits']['items']['properties']['file']['enum']==list(job['files'])
+    for invalid in ([*edits,*edits],[dict(file='helper.py',before=' value=1',after='value=2')]):
+        with patch('lab.generate',return_value=dict(output=json.dumps({'edits':invalid}),error='')):
+            assert ai(job)['error']
+    alt=dict(job,action='alternatives')
+    source='n=int(input())\nprint(n*(n+1)//2)'
+    with patch('lab.generate',return_value=dict(output=json.dumps({'code':source,'comparison':'Loop O(n); formula O(1).'}),error='')) as mocked:
+        result=ai(alt)
+        assert not result['error'] and result['output'].startswith(chr(96)*3+'python')
+        assert source in result['output']
+        assert 'unprompted reads' in mocked.call_args.args[0]
+        assert 'code' in mocked.call_args.kwargs['schema']['properties']
+    for invalid in ({'code':'print(', 'comparison':'Bad syntax'},{'code':'','comparison':'Empty'}):
+        with patch('lab.generate',return_value=dict(output=json.dumps(invalid),error='')):
+            assert ai(alt)['error']
     print('Audit and model edit schema passed (model mocked)')
 
 def browser_checks():

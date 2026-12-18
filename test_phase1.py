@@ -10,6 +10,22 @@ def check_api():
         assert ai(job)['cases']==[dict(input='',expected='2')]
     with patch('lab.generate',return_value=dict(output='[{"input":1,"expected":"2"}]',error='')):
         assert ai(job)['error']
+    rows=[dict(input='-2',expected='-4'),dict(input='0',expected='0'),dict(input='3',expected='6')]
+    with patch('lab.generate',return_value=dict(output=json.dumps({'cases':rows}),error='')) as mocked:
+        assert ai(job)['cases']==rows
+        schema=mocked.call_args.kwargs['schema']
+        assert schema['properties']['cases']['items']['required']==['input','expected']
+    for bad in ('{"cases":[{"input":1,"expected":"2"}]}','{"cases":[]}','{"cases":[]}\n[Answer limit reached]'):
+        with patch('lab.generate',return_value=dict(output=bad,error='')):
+            assert ai(job)['error']
+    from lab import generate
+    with patch('hosted.enabled',return_value=False),patch('lab.http.client.HTTPConnection') as connection:
+        http=connection.return_value
+        http.getresponse.return_value.status=200
+        http.getresponse.return_value.read.return_value=json.dumps({'response':json.dumps({'cases':rows})}).encode()
+        assert not generate('test','payload',schema=schema)['error']
+        body=json.loads(http.request.call_args.args[2])
+        assert body['format']==schema and body['options']['temperature']==0
     print('Case schema checks passed (model mocked)')
 
 def browser_checks():

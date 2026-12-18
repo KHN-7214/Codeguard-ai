@@ -19,11 +19,13 @@ def check_output(job,examples):
 def cases_check(model=ai):
     job=dict(action='cases',language='Python',entry='main.py',
              files={'main.py':'print(2*int(input()))'},input='',
-             question='Read exactly one integer and print twice the integer on one line. Include zero and a negative input.')
+             question='Read exactly one signed integer from stdin and print twice that integer on one line, with no prompt or label. Include a positive integer, zero, and a negative integer.')
     result=model(job)
     assert not result.get('error'),result
     cases=result['cases']
-    assert 1<=len(cases)<=6
+    assert 3<=len(cases)<=6, 'Expected three to six test cases.'
+    values=[int(c['input']) for c in cases]
+    assert 0 in values and any(v<0 for v in values) and any(v>0 for v in values), 'Expected positive, zero and negative cases.'
     for c in cases:
         n=int(c['input'])
         assert c['expected'].removesuffix('\n')==str(n*2),c
@@ -50,7 +52,7 @@ def patch_check(model=ai):
 def alternatives_check(model=ai):
     job=dict(action='alternatives',language='Python',entry='main.py',
              files={'main.py':'# Full program goes here'},input='5',
-             question='Read one nonnegative integer n (0 <= n <= 1000). Print the sum from 1 to n. Compare a loop with the arithmetic formula. Provide one complete runnable Python code block.')
+             question='Read one nonnegative integer n (0 <= n <= 1000). Print only the integer sum from 1 to n, with no prompts or labels. Use int(input()) without a prompt. Compare a loop with the arithmetic formula. Provide one complete runnable Python program.')
     result=model(job)
     assert not result.get('error'),result
     blocks=re.findall(r'^'+chr(96)*3+r'(?:python|py|python3)[ \t]*\n([\s\S]*?)^'+chr(96)*3+r'[ \t]*$',result['output'],re.M)
@@ -61,13 +63,17 @@ def alternatives_check(model=ai):
 def main():
     failures=[]
     for fn in (cases_check,patch_check,alternatives_check):
+        feedback=''
         for i in range(2):
             try:
-                fn()
+                def attempt(job):
+                    return ai(dict(job,question=job['question']+feedback))
+                fn(attempt)
                 print('PASS',fn.__name__,flush=True);break
             except Exception as exc:
                 print('Retry' if i==0 else 'FAIL',fn.__name__,str(exc)[:300],flush=True)
                 if i==1:failures.append(fn.__name__)
+                else:feedback=' Correct the preceding failed attempt: '+str(exc)[:300]
     if failures:raise SystemExit('Review required: '+', '.join(failures))
     print('New live AI smoke checks passed. Only these fixtures were verified.')
 
