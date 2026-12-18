@@ -77,7 +77,11 @@ function scan(src,L){
  }
  if(/[{}]/.test(s))zeros.clear()
  for(let c of s)if('([{'.includes(c))stack.push([c,n]);else if(')]}'.includes(c)&&stack.pop()?.[0]!=='([{'[')]}'.indexOf(c)])add('Error','Unexpected closing bracket','Check the matching opening bracket.')
- if(/\/\s*0(?![.\w])/.test(s))add('Error','Division by zero','Check the divisor before dividing. Use a nonzero value or handle zero separately.')
+ const zero=/(?:\/|%)\s*0(?![.\w])/.exec(s)
+ if(zero){
+   const pos=zero.index+zero[0].length-1
+   out.push({type:'Error',n,title:'Division by zero',msg:'The divisor is zero.',hint:'Enter the intended nonzero divisor.',divisor:[line.slice(0,pos),line.slice(pos+1)]})
+ }
  if(L!=='Go'&&/\b(?:if|while)\s*\(\s*\w+\s*=(?!=|>)/.test(s))add('Error','Assignment in condition','This assigns a value. If you intended a comparison, use '+'=='+' instead.',change(/(\b(?:if|while)\s*\(\s*\w+\s*)=(?!=|>)/,'$1=='))
  if(/\b(if|while)\s*\([^)]*\)\s*;\s*$/.test(s))add('Warning','Empty control body','Check whether the trailing semicolon is intentional.')
  if(/\breturn\s+return\b/.test(s))add('Error','Repeated return','Remove the duplicate keyword.',change(/return\s+return/,'return'))
@@ -171,6 +175,7 @@ function applyBatch(selected,source,version,compare=false){
  }
  if(compare)return compareDocs(source,candidate,()=>applyBatch(selected,source,version))
  previous=applied
+ document.getElementById('clearOutput').click()
  code.replace(rows.join('\n'))
  analyze()
  jump(applied[0].n)
@@ -244,7 +249,123 @@ function showScore(state){
   scoreBox.append(b)
  }
 }
+// Keep whole-file changes behind the existing diff and stale-edit check.
+function previewProgram(before,language,after){
+ const apply=()=>{
+   if(code.value!==before||lang.value!==language)return toast('Source changed. Analyze again.')
+   previous=[]
+   code.replace(after)
+   document.getElementById('clearOutput').click()
+   analyze()
+ }
+ if(before!==code.value||language!==lang.value)return toast('Source changed. Analyze again.')
+ compareDocs(before,after,apply)
+}
+function adaptDivision(src,l){
+ const pair=src.trim().match(/^a\s*=\s*(-?(?:0|[1-9]\d{0,6}))\s*\nb\s*=\s*(-?(?:0|[1-9]\d{0,6}))\s*\nprint\(\s*a\s*\/\s*b\s*\)$/)
+ if(!pair)return
+ const [,a,b]=pair
+ const expr='b == 0 ? "Cannot divide by zero" : a / b'
+ const js='const a = '+a+', b = '+b+';\nconsole.log('+expr+');'
+ const guard='if (b == 0) printf("Cannot divide by zero");\n    else printf("%f", a / b);'
+ const native='#include <stdio.h>\nint main() {\n    double a = '+a+', b = '+b+';\n    '+guard+'\n    return 0;\n}'
+ return ({
+  JavaScript:js,TypeScript:js,C:native,'C++':native,
+  Java:'public class Main {\n    public static void main(String[] args) {\n        double a = '+a+', b = '+b+';\n        if (b == 0) System.out.println("Cannot divide by zero");\n        else System.out.println(a / b);\n    }\n}',
+  'C#':'using System;\nclass Program {\n    static void Main() {\n        double a = '+a+', b = '+b+';\n        if (b == 0) Console.WriteLine("Cannot divide by zero");\n        else Console.WriteLine(a / b);\n    }\n}',
+  Go:'package main\nimport "fmt"\nfunc main() {\n    a, b := float64('+a+'), float64('+b+')\n    if b == 0 {\n        fmt.Println("Cannot divide by zero")\n    } else {\n        fmt.Println(a / b)\n    }\n}',
+  PHP:'<?php\n$a = '+a+';\n$b = '+b+';\nif ($b == 0) echo "Cannot divide by zero";\nelse echo $a / $b;',
+  JSON:JSON.stringify({a:Number(a),b:Number(b)},null,2)
+ })[l]
+}
+const repairs=document.createElement('div')
+repairs.className='row'
+repairs.id='repairActions'
+scoreBox.after(repairs)
+const fixButton=document.createElement('button')
+fixButton.id='fixErrors'
+fixButton.textContent='Fix errors'
+const runButton=document.getElementById('executeJS')
+const actionBar=document.createElement('div')
+actionBar.id='codeActions'
+const versionTag=document.createElement('span')
+versionTag.textContent='Studio 3'
+runButton.before(actionBar)
+actionBar.append(versionTag,fixButton,runButton)
+fixButton.onclick=async()=>{
+ const before=code.value,language=lang.value
+ if(!before.trim())return toast('Enter code first or choose Load example.')
+ fixButton.disabled=true
+ try{
+  const request=sequence+1
+  await analyze()
+  if(request!==sequence||before!==code.value||lang.value!==language)return
+  if(adaptDivision(before,language)){
+    previewProgram(before,language,adaptDivision(before,language))
+    return
+  }
+  const ready=issues.filter(item=>item.type!=='Info'&&item.replacement!==undefined)
+  if(ready.length)return applyBatch(ready,before,sequence,true)
+  if(language==='JSON'){
+   const fix=repairs.querySelector('button')
+   if(fix)return fix.click()
+  }
+  if(issues.some(i=>i.divisor)){
+   const input=await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(document.querySelector('#list .repair input')))))
+   if(input){input.scrollIntoView({block:'center'});input.focus();return toast('Enter the intended nonzero divisor and choose Apply fix.')}
+  }
+  if(!issues.length&&language==='Python'&&!document.querySelector('#checkSummary:not([hidden])'))return toast('Python checks unavailable. Check the launcher.')
+  if(!issues.length&&language==='JSON')return toast('The JSON is valid.')
+  if(!issues.length)repairs.append('No automatic edit found. Run to check behavior. ')
+  repairs.scrollIntoView({block:'center'})
+  repairs.querySelector('button')?.focus({preventScroll:true})
+  toast(issues.length?'Review the suggested fixes or request a local AI preview.':'No static fix found. Check your input and run the program.')
+ }finally{fixButton.disabled=false}
+}
+function repairOptions(src,l){
+ repairs.replaceChildren()
+ const add=(label,fn)=>{
+   const b=document.createElement('button')
+   b.textContent=label
+   b.onclick=()=>fn(b)
+   repairs.append(b)
+ }
+ const adapted=adaptDivision(src,l)
+ if(adapted){
+   repairs.append('Looks like Python. ')
+   add('Switch to Python',()=>{lang.value='Python';dirty();analyze()})
+   add(l==='JSON'?'Preview JSON data':'Preview '+l+' conversion',()=>previewProgram(src,l,adapted))
+ }
+ if(l==='JSON'){
+   const fixed=src.replace(/"(?:\\.|[^"\\])*"|,(?=\s*[}\]])/g,v=>v===','?'':v)
+   if(fixed!==src)try{
+     JSON.parse(fixed)
+     add('Fix trailing commas',()=>previewProgram(src,l,fixed))
+   }catch{}
+   return
+ }
+ if(!issues.length||issues.some(i=>i.type!=='Info'&&i.replacement===undefined)){
+   const diagnostic=issues.map(i=>i.title+' '+i.msg).join('\n').slice(0,900)
+   add('Suggest fix · Local AI',async btn=>{
+     if(location.hostname!=='127.0.0.1')return toast('Use the local launcher for Ollama.')
+     btn.disabled=true;btn.textContent='Checking with Ollama…'
+     try{
+       const entry=l==='Java'?'Main.java':'main.'+languages[l]
+       const r=await fetch('/api/lab',{method:'POST',headers:{'Content-Type':'application/json','X-CodeGuard':'local'},
+         body:JSON.stringify({action:'debug',language:l,files:{[entry]:src},entry,input:'',diagnostic,question:'Fix the reported errors. Preserve the program and explain your edits.'})})
+       const data=await r.json()
+       if(!r.ok||data.error)throw Error(data.detail||data.error)
+       const blocks=[...data.output.matchAll(/^```[^\n]*\n([\s\S]*?)^```[ \t]*\r?$/gm)]
+       if(blocks.length!==1||!blocks[0][1].trim())throw Error('No single complete fix returned. Review in Project Lab.')
+       previewProgram(src,l,blocks[0][1].trimEnd())
+     }catch(e){toast(e.message)}
+     finally{btn.disabled=false;btn.textContent='Suggest fix · Local AI'}
+   })
+ }
+}
 function display(state,message){
+ repairs.replaceChildren()
+ if(state==='complete')repairOptions(code.value,lang.value)
  showScore(state)
  const python=lang.value==='Python'
  window.syncConsole?.(lang.value)
@@ -263,7 +384,7 @@ window.recordExecution=(source,language,state,error,hint)=>{
  const old=runtimeFinding
  runtimeFinding=null
  if(error&&state!=='Finished'){
-   const match=language==='Python'?error.match(/\bline (\d+)/i):language==='JavaScript'?error.match(/main\.js:(\d+)/):null
+   const match=language==='Python'?error.match(/\bline (\d+)/i):language==='JavaScript'?error.match(/main\.js:(\d+)/):error.match(/(?:\.(?:java|go|cs|php)(?:[:(]| on line )|on line )(\d+)/i)
    const n=match&&+match[1]<=source.split('\n').length?+match[1]-1:-1
    runtimeFinding={n,type:'Error',title:'Runtime · '+(error.match(/^\w+Error\b/)?.[0]||state),
      msg:error.split('\n')[0].slice(0,500),hint:hint||'Inspect the console output and retest the failing input.'}
@@ -273,7 +394,8 @@ window.recordExecution=(source,language,state,error,hint)=>{
 function mergeRuntime(){
  if(!runtimeFinding)return
  const item=runtimeFinding
- const same=issues.find(x=>x.n===item.n&&(
+ const same=issues.find(x=>(x.n===item.n||(item.n<0&&x.title==='Unknown print function'))&&(
+   (x.title==='Python syntax'&&item.title.includes('SyntaxError'))||
    (/ZeroDivisionError/.test(item.title)&&x.title==='Zero divisor')||
    (x.title==='Unknown print function'&&item.msg.includes('print')&&item.title.includes('ReferenceError'))))
  if(same)same.type='Error'
@@ -301,6 +423,16 @@ async function analyze(manual=false){
    }
  }else issues=scan(src,l)
  mergeRuntime()
+ for(const issue of issues){
+   if(!['Zero-valued divisor','Possible zero divisor'].includes(issue.title))continue
+   const line=src.split('\n')[issue.n]
+   const name=issue.msg.split(' ')[0]
+   const matches=[...line.matchAll(/(?:\/|%)\s*(\$?[A-Za-z_]\w*)/g)].filter(m=>m[1]===name)
+   if(matches.length===1){
+     const end=matches[0].index+matches[0][0].length
+     issue.divisor=[line.slice(0,end-name.length),line.slice(end)]
+   }
+ }
  display('complete')
  if(manual && src!==example && !pythonSamples.includes(src)){
    activity=[{time:Date.now(),language:l,count:issues.length},...activity].slice(0,500)
@@ -609,6 +741,7 @@ if(location.hostname==='127.0.0.1' && location.search==='?verify=workspace'){
   history.replaceState(null,'','#workspace')
   const status=document.createElement('div')
   status.id='workspaceCheck'
+  document.title='CodeGuard · Local check '+location.port
   status.setAttribute('role','status')
   status.style.cssText='background:var(--panel);border:1px solid currentColor;border-radius:10px;margin:12px 0;padding:12px;font-weight:600'
   scoreBox.before(status)
@@ -638,7 +771,7 @@ if(location.hostname==='127.0.0.1' && location.search==='?verify=workspace'){
       document.querySelector('#review .badge')?.textContent.includes('Last run')&&lineThree(),
       'Run Python did not report the same error in both Console and Results.')
     status.style.color='var(--mint)'
-    status.textContent='Workspace check passed · Analyze and Run both detected division by zero on line 3.'
+    status.textContent='Studio 3 · Workspace check passed · Port '+location.port+' · Analyze and Run both detected division by zero on line 3.'
     status.dataset.result='passed'
   }catch(error){
     status.style.color='var(--red)'
@@ -650,6 +783,7 @@ if(location.hostname==='127.0.0.1' && location.search==='?verify=workspace'){
   close.style.marginTop='8px'
   close.onclick=()=>status.remove()
   status.append(close)
+  status.style.scrollMarginTop='95px'
   status.scrollIntoView({block:'start'})
  },{once:true})
 }
