@@ -51,3 +51,14 @@ def test_interactive_headers():
 
 if __name__ == '__main__':
     test_interactive_headers()
+
+def test_variable_divisor():
+    for op in ('/', '//', '%'):
+        issue, = query(f'a = 10\nb = 0\nprint(a {op} b)').json()
+        assert issue['n']==2 and issue['type']=='Error' and 'line 2' in issue['msg']
+        assert 'if b == 0' in issue['example']
+    for src in ['b=0\nb=2\nprint(10/b)', 'b=0\nif ok: b=2\nprint(10/b)',
+                'b=0\nprint("%d" % b)', 'b=0\ndef f(b): return 1/b']:
+        assert not query(src).json(),src
+
+if __name__=='__main__': test_variable_divisor()
