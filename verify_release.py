@@ -52,6 +52,7 @@ def plan(profile,live_ai=False):
         python('Project archive and trace','Real Docker' if docker else 'Trusted Linux fixture','test_studio.py',*docker_args,skip=local_fixture_skip),
         python('Local Lab contract','Trusted Linux Python fixture when available','lab_checks.py'),
         python('Phase 7 diagnostics and reports','Mocked services / local API','test_release.py'),
+        python('Phase 9 source bundle and integrity','Actual temporary Git repository / local ZIP','test_bundle.py'),
         node('Code review','review-tests.mjs'),
         node('Browser runtime','runner-tests.mjs'),
         node('Trace visualizer','--experimental-strip-types','visual-tests.mjs'),
