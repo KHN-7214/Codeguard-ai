@@ -17,7 +17,79 @@ window.openAlgorithms=()=>{
 for(const [value,label] of Object.entries({area:'Area',horizontal:'Horizontal bars',doughnut:'Doughnut',radar:'Radar',polarArea:'Polar area',step:'Step line',bubble:'Bubble'}))kind.add(new Option(label,value))
 let chart,view='text',parsed
 const raw=()=>el('dataSource').value==='input'?el('stdin').value:el('stdout').dataset.result||''
+function chartData(text){
+ const trimmed=text.trim()
+ const lines=trimmed.split(/\r?\n/).filter(s=>s.trim())
+ if(lines.length&&lines.every(s=>/^\s*[^:,=]+\s*[:=]\s*[-+]?\d+(?:\.\d+)?\s*$/.test(s))){
+   return dataset(lines.map(s=>s.replace(/\s*[:=]\s*/,',')).join('\n'))
+ }
+ const nums=trimmed.split(/[\s,]+/)
+ if(trimmed&&!trimmed.includes('\n')&&nums.every(s=>s&&Number.isFinite(Number(s)))){
+   return dataset(nums.join('\n'))
+ }
+ if(lines.length>1&&lines.every(s=>s.trim().split(/\s+/).every(n=>Number.isFinite(Number(n))))){
+   return dataset(lines.map(s=>s.trim().split(/\s+/).join(',')).join('\n'))
+ }
+ if(/^\{/.test(trimmed)){
+   const obj=JSON.parse(trimmed)
+   if(Object.values(obj).every(v=>typeof v==='number'))return dataset(JSON.stringify(Object.entries(obj)))
+ }
+ return dataset(text)
+}
+const exportPlot=document.createElement('button')
+exportPlot.textContent='Save PNG'
+exportPlot.hidden=true
+exportPlot.onclick=()=>{
+ if(!chart)return
+ const link=document.createElement('a')
+ link.href=chart.toBase64Image()
+ link.download='codeguard-chart.png'
+ link.click()
+}
+el('chartOpts').append(exportPlot)
+const auto=document.createElement('label')
+const toggle=document.createElement('input')
+toggle.type='checkbox'
+toggle.id='autoChart'
+auto.append(toggle,' Auto-chart numeric output · Use @chart line as the first output line to request a plot.')
+el('normalInput').append(auto)
+function drawRequest(text){
+ const input=text.trim()
+ const marker=input.match(/^@chart\s+([a-zA-Z]+)\s*\n([\s\S]+)$/)
+ if(marker)return {kind:marker[1],body:marker[2]}
+ if(input.startsWith('{')){
+   try{
+     const v=JSON.parse(input)
+     if(typeof v.chart==='string'&&v.data!=null)return {kind:v.chart,body:typeof v.data==='string'?v.data:JSON.stringify(v.data)}
+   }catch{}
+ }
+ return null
+}
+window.plotResult=()=>{
+ const output=el('stdout').dataset.result
+ if(!output)return
+ const requested=drawRequest(output)
+ if(!requested&&!toggle.checked)return
+ el('dataSource').value='output'
+ if(requested){
+   const opt=Array.from(kind.options).find(o=>o.value.toLowerCase()===requested.kind.toLowerCase())
+   if(!opt&&requested.kind!=='table'){
+     note.textContent='Unknown chart type. Choose a chart from the Chart tab.'
+     return
+   }
+   if(opt)kind.value=opt.value
+ }
+ view=requested?.kind==='table'?'table':'chart'
+ render(true)
+ if(!requested&&!sheet.childElementCount){
+   view='text'
+   render()
+   el('runStats').textContent+=' · No numeric chart data. Text output shown.'
+ }
+ if(view!=='text')sheet.scrollIntoView({block:'nearest'})
+}
 function render(reset=false){
+  exportPlot.hidden=true
   chart?.destroy()
   sheet.replaceChildren()
   note.textContent=''
@@ -30,7 +102,7 @@ function render(reset=false){
   if(view==='text'||view==='algorithms')return
   try{
     if(reset||!parsed){
-      parsed=dataset(raw())
+      parsed=chartData(drawRequest(raw())?.body??raw())
       const opts=()=>parsed.columns.map((s,i)=>new Option(s,i))
       x.replaceChildren(new Option('Row number','-1'),...opts())
       y.replaceChildren(...opts())
@@ -79,7 +151,8 @@ function render(reset=false){
         plugins:{legend:{display:pie&&labels.length<=10,labels:{color}}},
         scales:radial?{r:{pointLabels:{color},ticks:{color,showLabelBackdrop:false},grid:{color:'#8599b655'}}}:pie?{}:{x:{ticks:{color,maxTicksLimit:8}},y:{beginAtZero:true,ticks:{color}}}}})
     }
-  }catch(e){note.textContent=e.message}
+    if(view==='chart')exportPlot.hidden=false
+  }catch(e){note.textContent=e.message+' Try 7 3 9 2 or one label=value per line. Select Input or Output above.'}
 }
 panel.querySelectorAll('[data-view]').forEach(btn=>btn.onclick=()=>{
  view=btn.dataset.view
@@ -88,7 +161,11 @@ panel.querySelectorAll('[data-view]').forEach(btn=>btn.onclick=()=>{
 })
 for(const control of [x,y,kind])control.onchange=()=>render()
 el('dataSource').onchange=()=>render(true)
-el('stdin').addEventListener('change',()=>{if(el('dataSource').value==='input')render(true)})
+let redraw
+el('stdin').addEventListener('input',()=>{
+ clearTimeout(redraw)
+ redraw=setTimeout(()=>{if(el('dataSource').value==='input'&&['chart','table'].includes(view))render(true)},180)
+})
 el('loadData').onclick=()=>el('dataFile').click()
 el('dataFile').onchange=async e=>{
   const file=e.target.files[0]
