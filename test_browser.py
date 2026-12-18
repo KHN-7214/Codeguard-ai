@@ -32,6 +32,31 @@ def exercise(browser):
     page.click('#labOpen')
     page.wait_for_selector('.projectTree button')
     page.click('#labClose')
+    page.select_option('#lang','C++')
+    page.click('#loadNative')
+    page.evaluate(r"()=>{code.value+='\n// long file'.repeat(130);dirty()}")
+    page.fill('#stdin','')
+    page.click('#executeJS')
+    page.wait_for_function("document.querySelector('#execState').textContent==='Needs input'")
+    for selector in ['#stdin','#textView']:
+        box=page.locator(selector)
+        box.scroll_into_view_if_needed()
+        assert box.evaluate('''e=>{
+            const r=e.getBoundingClientRect()
+            return r.height>=90 && e.contains(document.elementFromPoint(r.x+20,r.y+20))
+        }'''),selector
+    page.fill('#stdin','10 20')
+    page.click('#runAgain')
+    page.wait_for_function("document.querySelector('#stdout').textContent.includes('Product = 200')")
+    page.click('#expandOutput')
+    page.keyboard.press('Escape')
+    assert not page.locator('#outputPanel.expanded').count()
+    for language,src in [('JavaScript','let a=1;\nconsole.log(b)\nlet c=4;'),('Python','a=1\nprint(a/0)')]:
+        page.select_option('#lang',language)
+        page.evaluate('(s)=>{code.value=s;dirty()}',src)
+        page.click('#executeJS')
+        page.click('.debugLinks button:text("Go to line 2")')
+        assert page.inner_text('#position').startswith('Ln 2,')
     for w in [360,768,1366]:
         page.set_viewport_size({'width':w,'height':850})
         for screen in ['home','workspace','dashboard','projects','history','settings','visualizer']:
