@@ -1,5 +1,5 @@
 // Cache the public app shell only. Never intercept code submissions, accounts or downloads.
-const VERSION='cg-shell-6.3'
+const VERSION='cg-shell-6.4'
 const PUBLIC=['/','/manifest.webmanifest','/guard.svg','/app-icon.svg','/app.js','/lab.js','/console.js','/cloud.js','/review.js','/runner.js','/format.js','/data-tools.js','/home.css','/lab.css','/polish.css','/visual.css','/workspace.css','/offline.js','/quality.js','/advanced.css','/structured.js']
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(VERSION)

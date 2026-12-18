@@ -4,7 +4,7 @@ import {Compartment,EditorState,StateEffect,StateField,Prec,Extension} from '@co
 import {undo,redo,indentWithTab,isolateHistory} from '@codemirror/commands'
 import {openSearchPanel} from '@codemirror/search'
 import {completeAnyWord,snippetCompletion,CompletionContext} from '@codemirror/autocomplete'
-import {StreamLanguage,indentRange,indentUnit} from '@codemirror/language'
+import {StreamLanguage,indentRange,indentUnit,syntaxTree} from '@codemirror/language'
 import {oneDark} from '@codemirror/theme-one-dark'
 import {python} from '@codemirror/lang-python'
 import {javascript} from '@codemirror/lang-javascript'
@@ -42,6 +42,24 @@ function templates(mode:string,ctx:CompletionContext){
  return {from:word.from,options}
 }
 
+const keywords:Record<string,string> = {
+ Python:'print input range len enumerate zip list dict set tuple int float str sum min max sorted isinstance import return raise yield True False None',
+ JavaScript:'console const let function return async await Promise JSON Math Array Object Map Set undefined null true false',
+ TypeScript:'interface type extends implements readonly string number boolean unknown never const function return Promise console',
+ C:'int char double float long void struct sizeof malloc free printf scanf return include',
+ 'C++':'std cout cin vector string auto const class public private namespace include return',
+ Java:'class public private static void int String System ArrayList HashMap return new throws',
+ 'C#':'class public static void var string int Console List Dictionary using return new',
+ Go:'package import func var const type struct interface defer range make append len fmt return',
+ PHP:'echo print function return class public private array foreach isset count strlen null true false',
+ JSON:'true false null'
+}
+function languageWords(mode:string,ctx:CompletionContext){
+ const word=ctx.matchBefore(/[A-Za-z_][A-Za-z_0-9]*|$/)
+ if(!word||(!ctx.explicit&&word.from===word.to))return null
+ if(/Comment|String/.test(syntaxTree(ctx.state).resolveInner(ctx.pos,-1).name))return null
+ return {from:word.from,options:(keywords[mode]||'').split(' ').filter(Boolean).map(label=>({label,type:'keyword',detail:mode})),validFor:/^\w*$/}
+}
 const modes:Record<string,Extension>={
   JavaScript:javascript(),TypeScript:javascript({typescript:true}),Python:python(),
   Java:java(),Go:go(),PHP:php({plain:true}),JSON:json(),C:StreamLanguage.define(c),
@@ -71,7 +89,7 @@ function mountEditor(parent:HTMLElement,changed:()=>void,analyze:()=>void){
     Prec.highest(keymap.of([{key:'Mod-Enter',run:()=>{analyze();return true}}])),
     basicSetup, keymap.of([indentWithTab]), highlights,
     EditorView.contentAttributes.of({'aria-label':'Source code',spellcheck:'false'}),
-    EditorState.languageData.of(()=>[{autocomplete:completeAnyWord},{autocomplete:completeTemplate}]),
+    EditorState.languageData.of(()=>[{autocomplete:completeAnyWord},{autocomplete:completeTemplate},{autocomplete:(ctx:CompletionContext)=>languageWords(mode,ctx)}]),
     language.of([modes[mode],indentUnit.of('  ')]), theme.of(style()),
     EditorView.updateListener.of(u=>{
       if(u.selectionSet||u.docChanged)stats(u.state)

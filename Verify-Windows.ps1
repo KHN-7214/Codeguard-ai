@@ -29,6 +29,7 @@ try {
     Invoke-Checked $python @('test_phase1.py','--browser','--docker')
     Invoke-Checked $python @('test_phase2.py','--browser','--docker')
     Invoke-Checked $python @('test_phase3.py')
+    Invoke-Checked $python @('test_phase4.py','--docker')
     Start-Process 'http://127.0.0.1:8000/?studio=3#workspace'
     Write-Host 'Verified. Keep this terminal open. Press Ctrl+C to stop.'
     Wait-Process -Id $server.Id

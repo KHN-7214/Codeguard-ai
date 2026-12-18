@@ -455,7 +455,7 @@ print(dp[-1][-1])`)
   if(original){state.textContent='Temporary example · Download to keep edits';return}
   if(!current)return
   try{
-   sessionStorage.setItem(key,JSON.stringify({files,current,entry:entry.value,order:sort.value}))
+   sessionStorage.setItem(key,JSON.stringify({files,current,entry:entry.value,order:sort.value,input:el("labInput").value,question:el("labQuestion").value}))
    state.textContent='Saved in this tab · Refresh recovery on'
   }catch{
    state.textContent='Draft not saved. Download project before refreshing.'
@@ -468,6 +468,8 @@ print(dp[-1][-1])`)
    const p=JSON.parse(raw)
    const names=validateProject(p)
    files=p.files
+   el("labInput").value=typeof p.input==="string"?p.input:""
+   el("labQuestion").value=typeof p.question==="string"?p.question:""
    sort.value=["name","type"].includes(p.order)?p.order:"project"
    draw(names.includes(p.current)?p.current:names[0],p.entry)
    note('Recovered your project after refresh.')
@@ -476,7 +478,7 @@ print(dp[-1][-1])`)
  }
  function validateProject(p){
   const names=Object.keys(p.files)
-  if(!names.length||names.length>16||names.some(n=>!validName(n)||typeof p.files[n]!=='string'))throw Error()
+  if(!names.length||names.length>16||new TextEncoder().encode(JSON.stringify(p.files)).length>120000||names.some(n=>!validName(n)||typeof p.files[n]!=='string'))throw Error()
   return names
  }
  entry.onchange=()=>{clearComparison();save()}
@@ -524,6 +526,7 @@ print(dp[-1][-1])`)
   if(!name)return
   if(!validName(name))return note('Use a simple filename such as helper.py or Main.java.')
   if(Object.hasOwn(files,name)||Object.keys(files).length>=16)return note('Choose a unique name. Maximum 16 files.')
+  try{validateProject({files:{...files,[name]:value}})}catch{return note('Project exceeds the supported size or file limit.')}
   files[name]=value
   draw(name,entry.value)
   note('Editing '+name)
@@ -584,7 +587,7 @@ print(dp[-1][-1])`)
  listVersions()
  function checkpoint(){
   if(original){note('Download temporary examples instead.');return false}
-  const v={label:current+' · '+new Date().toLocaleString(),files:{...files},entry:entry.value,current}
+  const v={label:current+' · '+new Date().toLocaleString(),files:{...files},entry:entry.value,current,input:el("labInput").value,question:el("labQuestion").value}
   const next=[v,...versions].slice(0,10)
   try{sessionStorage.setItem(historyKey,JSON.stringify(next))}
   catch{note('Storage full or unavailable. Download your project.');return false}
@@ -595,7 +598,7 @@ print(dp[-1][-1])`)
   if(!v||original)return note('Choose a version in your original project.')
   if(!confirm('Restore all files from this version? The current project will be saved first.'))return
   if(!checkpoint())return
-  resetView();files={...v.files};draw(v.current,v.entry);note('Version restored.')
+  validateProject(v);resetView();files={...v.files};input.value=v.input||"";question.value=v.question||"";draw(v.current,v.entry);note('Version restored.')
  })
  const versionsRow=document.createElement('div')
  versionsRow.className='labRow'
@@ -618,7 +621,7 @@ print(dp[-1][-1])`)
  }))
  el('labSave').onclick=()=>{
   const a=document.createElement('a')
-  a.href=URL.createObjectURL(new Blob([JSON.stringify({files,entry:entry.value},null,2)],{type:'application/json'}))
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({files,entry:entry.value,input:el('labInput').value,question:el('labQuestion').value},null,2)],{type:'application/json'}))
   a.download='codeguard-project.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
  }
  el('labLoad').onchange=async e=>{
@@ -630,7 +633,7 @@ print(dp[-1][-1])`)
    if(!confirm('Replace the current Lab project with this saved copy?'))return
    if(original)return note('Return from the example before importing.')
    if(current&&!checkpoint())return
-   resetView();files=p.files;draw(names[0],p.entry);note('Project loaded.')
+   resetView();files=p.files;input.value=typeof p.input==="string"?p.input:"";question.value=typeof p.question==="string"?p.question:"";draw(names[0],p.entry);note('Project loaded.')
   }catch{note('Could not read this project file.')}
  }
  const controls=el('labPrev').parentElement
@@ -1243,4 +1246,82 @@ print(dp[-1][-1])`)
   mobileNav.append(jump)
  }
  studioGrid.before(mobileNav)
+ {
+ // Project-wide literal search. Preview is tied to the exact project revision.
+ const search=document.createElement('details')
+ search.innerHTML='<summary>Search & replace in project</summary><label>Find<input id="projectFind" type="text" maxlength="200"></label><label>Replace with<input id="projectReplace" type="text" maxlength="200"></label><div class="labRow"></div><pre id="projectMatches" role="status"></pre>'
+ explorer.insertBefore(search,importer)
+ const matches=el('projectMatches'),find=el('projectFind'),replace=el('projectReplace')
+ let preview=null
+ const applySearch=action('replaceProjectMatches','Replace matches',()=>{
+  if(!preview||preview.key!==JSON.stringify([files,find.value,replace.value]))return matches.textContent='Project or search changed. Preview again.'
+  if(!confirm('Replace '+preview.count+' literal matches across the project? A recovery version will be saved.'))return
+  try{validateProject({files:preview.next});if(!checkpoint())return;files=preview.next;draw(current,entry.value);matches.textContent='Replaced '+preview.count+' matches. Restore from Versions to undo.';preview=null;applySearch.disabled=true}catch{matches.textContent='Replacement would exceed project limits.'}
+ })
+ applySearch.disabled=true
+ search.querySelector('.labRow').append(action('previewProjectMatches','Preview matches',()=>{
+  preview=null;applySearch.disabled=true
+  if(!find.value)return matches.textContent='Enter the exact text to find.'
+  const next={},rows=[];let count=0
+  for(const [name,value] of Object.entries(files)){
+   const parts=value.split(find.value),n=parts.length-1
+   next[name]=parts.join(replace.value)
+   if(n){count+=n;rows.push(name+': '+n+' matches')}
+  }
+  matches.textContent=rows.join('\n')||'No matches.'
+  if(count){preview={key:JSON.stringify([files,find.value,replace.value]),next,count};applySearch.disabled=false}
+ }),applySearch)
+ for(const field of [find,replace,source])field.addEventListener('input',()=>{preview=null;applySearch.disabled=true})
+ const dataTools=document.createElement('details')
+ dataTools.innerHTML='<summary>Input files & version export</summary><p>Upload a text, CSV, TSV or JSON data file. CSV and TSV are stored as .txt for sandbox compatibility. Select a file to use as stdin.</p><input type="file" id="projectDataFile" accept=".txt,.csv,.tsv,.json" aria-label="Import project data"><div class="labRow"></div><p>To export to GitHub, download ZIP, extract into your own repository, then review and commit in GitHub Desktop. No automatic push or credentials.</p>'
+ explorer.insertBefore(dataTools,importer)
+ dataTools.querySelector('.labRow').append(action('dataAsStdin','Selected file → input',()=>{
+  if(!/\.(txt|json)$/.test(current))return note('Select a TXT or JSON data file.')
+  input.value=files[current];input.dispatchEvent(new Event('input'));note('Input loaded from '+current)
+ }),action('inputAsData','Save input as file',()=>{
+  const name=prompt('Data filename','input.txt')?.trim()
+  if(name&&/\.(txt|json)$/.test(name))add(name,input.value)
+  else if(name)note('Use .txt or .json.')
+ }))
+ el('projectDataFile').onchange=async e=>{
+  const file=e.target.files[0];e.target.value=''
+  if(!file)return
+  const before=snapshot()
+  try{
+   if(file.size>64000)throw Error('Choose a data file under 64 KB.')
+   const value=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())
+   if(before!==snapshot())throw Error('Project changed. Import again.')
+   const name=file.name.replace(/\.(csv|tsv)$/i,'.txt')
+   if(Object.hasOwn(files,name)||!validName(name)||!/[.](txt|json)$/.test(name))throw Error('Rename the data file to a unique simple .txt or .json filename.')
+   validateProject({files:{...files,[name]:value}});add(name,value)
+  }catch(e){note(e.message||'Cannot import data file.')}
+ }
+ for(const field of [input,question])field.addEventListener('input',save)
+ const benchmark=document.createElement('details')
+ benchmark.innerHTML='<summary>Execution benchmark</summary><p>Repeat the selected entry with the current input. Measures Docker startup/build and optional program time; fixed safety limits still apply.</p><label>Runs <select id="benchmarkRuns"><option>1</option><option selected>2</option><option>3</option></select></label><div class="labRow"></div><pre id="benchmarkResult" role="status"></pre>'
+ projectQuality.after(benchmark)
+ const result=el('benchmarkResult')
+ const bench=action('benchmarkProject','Run benchmark',async()=>{
+  if(pqBusy||bench.disabled)return
+  bench.disabled=true
+  try{
+   const job=capture(),key=pqKey(),count=Number(el('benchmarkRuns').value),times=[],program=[]
+   if(![1,2,3].includes(count))throw Error('Choose 1–3 runs.')
+   let previous=null
+   for(let i=0;i<count;i++){
+    result.textContent='Running '+(i+1)+' / '+count+'…'
+    const r=await window.cgQuality.request(job,'run')
+    if(key!==pqKey())throw Error('Project or input changed. Run again.')
+    if(r.error||String(r.output).includes('[Output truncated]'))throw Error(r.error||'Output truncated.')
+    if(!Number.isFinite(r.ms))throw Error('No timing returned.')
+    if(previous!==null&&previous!==r.output)throw Error('Outputs differed between runs. Benchmark incomplete.')
+    previous=r.output;times.push(r.ms);if(Number.isFinite(r.programMs))program.push(r.programMs)
+   }
+   const median=values=>{const v=[...values].sort((a,b)=>a-b),i=Math.floor(v.length/2);return v.length%2?v[i]:(v[i-1]+v[i])/2}
+   result.textContent='Completed '+count+' runs · identical output\nOverall ms: '+times.join(', ')+'\nMedian: '+median(times)+' ms'+(program.length===times.length?'\nProgram median: '+median(program)+' ms':'')
+  }catch(e){result.textContent='Benchmark stopped: '+e.message}
+  finally{bench.disabled=false}
+ })
+ benchmark.querySelector('.labRow').append(bench)
+ }
 })()
