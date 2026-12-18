@@ -367,3 +367,15 @@ main h1{letter-spacing:-.045em;font-weight:720}
 #outputPanel .viz-row>*{max-width:100%;min-width:0}
 #outputPanel .viz-stage svg{min-width:290px}
 #outputPanel #visualPage{overflow-x:auto}
+#repairActions{gap:8px;flex-wrap:wrap;margin:0 0 15px;color:var(--mut);font-size:14px}
+#repairActions:empty{display:none}
+#repairActions button{color:var(--mint);padding:8px 12px}
+#list .repair code{white-space:pre-wrap}
+#codeActions{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-left:auto}
+#codeActions span{font-size:11px;color:var(--mut)}
+#codeActions #fixErrors{border:1px solid var(--mint);color:var(--mint);padding:7px 12px}
+#codeActions #executeJS,#codeActions #fixErrors{display:flex;margin:0;align-items:center}
+#codeActions #fixErrors:hover{background:var(--tint)}
+#outputPanel #stdin{min-height:96px}
+#outputPanel .tabsOut [aria-pressed=true]{box-shadow:inset 0 -2px var(--mint)}
+#outputPanel #sheet canvas{min-height:180px}
