@@ -55,7 +55,7 @@ async def edge_guard(request: Request,call_next):
             return JSONResponse({'detail':'POST required.'},405,headers={'Cache-Control':'no-store'})
         secret=os.getenv('CG_EDGE_KEY','')
         if len(secret)<32 or not secrets.compare_digest(request.headers.get('x-cg-edge','').encode(),secret.encode()):
-            return JSONResponse({'detail':'Use the configured CodeGuard site.'},403)
+            return JSONResponse({'detail':'Use the configured CodeGuard site.'},403,headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
     response=await call_next(request)
     response.headers['X-Content-Type-Options']='nosniff'
     response.headers['Permissions-Policy']='camera=(), microphone=(), geolocation=()'

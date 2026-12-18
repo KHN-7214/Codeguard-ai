@@ -1,4 +1,5 @@
 import {createClient} from '@neondatabase/neon-js'
+import {fields,labKeys,validateBackup,backupSummary} from './backup.mjs'
 const config={auth:{url:'https://ep-young-bird-biwsw08n.neonauth.c-5.ap-southeast-1.aws.neon.tech/codeguard/auth'},dataApi:{url:'https://ep-young-bird-biwsw08n.apirest.c-5.ap-southeast-1.aws.neon.tech/codeguard/rest/v1'}}
 let client
 const neon=()=>client??=createClient(config)
@@ -38,35 +39,15 @@ setInterval(()=>{
  })
 },60000)
 
-const fields=['cgSnapshots','cgActivity','cg.practice.v1','cgLight','cgSize','cgCompact','cgWidth']
 function snapshot(){
- const data={}
+ const data={version:2}
  for(const key of fields)data[key]=localStorage.getItem(key)
  data.history=saved.slice(0,20)
- data.lab=sessionStorage.getItem('cg.lab.draft.v1')
+ data.lab=sessionStorage.getItem(labKeys[0])
+ data.labHistory=sessionStorage.getItem(labKeys[1])
  return data
 }
-function validate(data){
- if(!data||typeof data!=='object'||!Array.isArray(data.history))throw Error('This backup is incompatible.')
- const arrays=['cgSnapshots','cgActivity','cg.practice.v1']
- for(const k of fields){
-  if(data[k]!==null&&typeof data[k]!=='string')throw Error('Invalid preference')
-  if(arrays.includes(k)&&!Array.isArray(JSON.parse(data[k]||'[]')))throw Error('Invalid collection')
- }
- for(const item of [...data.history,...JSON.parse(data.cgSnapshots||'[]')]){
-  if(typeof item.src!=='string'||!Object.hasOwn(languages,item.l))throw Error('Invalid code snapshot')
- }
- for(const item of JSON.parse(data.cgActivity||'[]')){
-  if(!item||!Number.isFinite(item.time)||!Number.isInteger(item.count)||!Object.hasOwn(languages,item.language))throw Error('Invalid activity')
- }
- if(data.history.length>20||![null,'14','16','18','20'].includes(data.cgSize))throw Error('Invalid history or font size')
- for(const flag of [data.cgLight,data.cgCompact])if(![null,'true','false'].includes(flag))throw Error('Invalid display setting')
- if(data.cgWidth!==null&&!Number.isFinite(Number(data.cgWidth)))throw Error('Invalid editor width')
- if(data.lab!==null){
-  const draft=JSON.parse(data.lab)
-  if(!draft?.files||Array.isArray(draft.files)||typeof draft.files!=='object'||!Object.hasOwn(draft.files,draft.current)||Object.values(draft.files).some(x=>typeof x!=='string'))throw Error('Invalid Lab draft')
- }
-}
+function validate(data){return validateBackup(data,languages)}
 function localSummary(){
  const body=snapshot(),bytes=new TextEncoder().encode(JSON.stringify(body)).length
  const count=JSON.parse(body.cgSnapshots||'[]').length
@@ -86,13 +67,14 @@ el('exportLocal').onclick=()=>{
  }catch{status.textContent='Cannot read local storage. Download individual files from Workspace.'}
 }
 function apply(data){
- validate(data)
+ data=validate(data)
  for(const k of fields){
   if(data[k]===null)localStorage.removeItem(k)
   else localStorage.setItem(k,data[k])
  }
- if(data.lab===null)sessionStorage.removeItem('cg.lab.draft.v1')
- else sessionStorage.setItem('cg.lab.draft.v1',data.lab)
+ for(const [i,value] of [data.lab,data.labHistory].entries()){
+  if(value===null)sessionStorage.removeItem(labKeys[i]);else sessionStorage.setItem(labKeys[i],value)
+ }
  sessionStorage.setItem('cg.restored.history',JSON.stringify(data.history))
 }
 function restore(body){
@@ -110,10 +92,23 @@ el('backupFile').onchange=()=>run(async()=>{
  if(!file)return
  if(file.size>16000000)throw Error('Choose a CodeGuard JSON file under 16 MB.')
  const body=JSON.parse(await file.text())
- validate(body)
- if(!confirm('Replace local projects, Lab draft, settings and history with this JSON backup? Save current changes first.'))return 'Restore cancelled.'
+ const checked=validate(body)
+ if(!confirm('Restore '+backupSummary(checked)+'? This replaces local saved data. Download your current backup first.'))return 'Restore cancelled.'
  return restore(body)
 })
+// Explicit local data deletion: no account or cloud request, no auth storage removal.
+const privacy=document.createElement('details')
+privacy.innerHTML='<summary>Local workspace privacy</summary><p>Close other CodeGuard tabs and export a JSON backup before clearing. This removes saved snapshots, analysis history, practice activity, Lab draft, Lab versions and UI preferences in this tab/browser. Cloud backup and sign-in remain unchanged.</p><button id="clearLocalWorkspace" type="button">Clear local workspace data</button>'
+panel.append(privacy)
+el('clearLocalWorkspace').onclick=()=>{
+ if(!confirm('Permanently clear saved CodeGuard data on this browser? Export a backup first. Cloud account and backup will not be deleted.'))return
+ stopBackup()
+ try{
+  const empty={version:2,history:[],lab:null,labHistory:null}
+  for(const k of fields)empty[k]=null
+  restore(empty)
+ }catch(e){status.textContent='Could not clear local data: '+e.message}
+}
 function check(result){
  if(result.error)throw Error(result.error.message||'Cloud request failed')
  return result.data
@@ -221,8 +216,8 @@ async function perform(op){
  }
  if(!remote)throw Error('No cloud copy yet.')
  if(op==='pull'){
-  validate(remote.payload)
-  if(!confirm('Replace local projects, Lab draft, preferences and history with cloud version '+remote.revision+'? Save any unsaved editor text first. The page will reload.'))return 'Restore cancelled.'
+  const checked=validate(remote.payload)
+  if(!confirm('Restore cloud version '+remote.revision+': '+backupSummary(checked)+'? Save current unsaved work first. The page will reload.'))return 'Restore cancelled.'
   return restore(remote.payload)
  }
  if(op==='delete'&&confirm('Permanently delete your cloud backup? Your local copy will remain.')){

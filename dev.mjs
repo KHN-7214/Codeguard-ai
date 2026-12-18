@@ -64,6 +64,8 @@ if(check){
  run(python,'test_phase2.py')
  run(python,'test_stream.py')
  run(process.execPath,'edge/test.mjs')
+ run(process.execPath,'backup-tests.mjs')
+ run(python,'test_capacity.py')
  npm('test')
  npm('run','test:runner')
  run(process.execPath,'--experimental-strip-types','visual-tests.mjs')

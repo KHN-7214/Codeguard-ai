@@ -46,3 +46,9 @@ assert.equal((await get('/sw.js')).headers.get('cache-control'),'no-store')
 assert.equal((await get('/manifest.webmanifest')).status,200)
 assert.equal((await get('/app-icon.svg')).status,200)
 console.log('Install routes passed')
+env.API_LIMIT={limit:async()=>({success:true})}
+assert.equal((await post('/internal/ai',{Authorization:'Bearer '+env.CG_AI_KEY},{task:'test',prompt:'x'.repeat(70000)})).status,413)
+assert.equal((await post('/api/python',{origin},{text:'x'.repeat(100000)})).status,413)
+env.API_LIMIT.limit=async()=>{throw Error('binding down')}
+assert.equal((await post('/api/python',{origin})).status,503)
+console.log('Actual body-size limits and fail-closed limiter passed (mock gateway).')
