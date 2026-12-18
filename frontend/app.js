@@ -53,11 +53,29 @@ function scan(src,L){
    try{JSON.parse(src);return []}catch(e){return [{n:Number(e.message.match(/line (\d+)/)?.[1]||1)-1,type:'Error',title:'Invalid JSON',msg:e.message,hint:'Check commas and double quotes.'}]}
  }
  let out=[],stack=[],block=false
+ const zeros=new Map()
  src.split('\n').forEach((line,n)=>{
  const add=(type,title,msg,replacement)=>out.push({type,title,msg,n,replacement})
  let s=line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`[^`]*`/g,m=>' '.repeat(m.length)).split('//')[0]
  s=s.replace(/\/\*|\*\/|[^*/]+|[*/]/g,m=>{if(m==='/*')block=true;let r=block?' '.repeat(m.length):m;if(m==='*/')block=false;return r})
  const change=(re,to)=>line.slice(0,s.search(re))+line.slice(s.search(re)).replace(re,to)
+ if(L==='PHP')s=s.split('#')[0]
+ for(const part of s.split(/[;{}]/)){
+   const text=part.trim()
+   if(!text)continue
+   const fact=text.match(/^(?:(?:const|final|unsigned|signed|long|int|double|float|var|auto|short|decimal|let)\s+)*(\$?[A-Za-z_]\w*)\s*(?::=|=)\s*([+-]?\d+(?:\.\d+)?)[fFLuUdDmM]*$/)
+   if(fact){
+     if(Number(fact[2])===0)zeros.set(fact[1],n)
+     else zeros.delete(fact[1])
+     continue
+   }
+   for(const m of text.matchAll(/(?:\/|%)\s*(\$?[a-zA-Z_]\w*)\b(?!\s*(?:\.|\[|\(|\+\+|--))/g)){
+     if(!zeros.has(m[1])||/\b(?:if|while|for)\b|&&|\|\||\?/.test(text))continue
+     out.push({n,type:'Warning',title:'Possible zero divisor',msg:m[1]+' was set to zero on line '+(zeros.get(m[1])+1)+'. Division or remainder can fail or produce a nonfinite result.',hint:'Check the denominator before this operation and decide how to handle zero.'})
+   }
+   zeros.clear()
+ }
+ if(/[{}]/.test(s))zeros.clear()
  for(let c of s)if('([{'.includes(c))stack.push([c,n]);else if(')]}'.includes(c)&&stack.pop()?.[0]!=='([{'[')]}'.indexOf(c)])add('Error','Unexpected closing bracket','Check the matching opening bracket.')
  if(/\/\s*0(?![.\w])/.test(s))add('Error','Division by zero','Check the divisor before dividing. Use a nonzero value or handle zero separately.')
  if(L!=='Go'&&/\b(?:if|while)\s*\(\s*\w+\s*=(?!=|>)/.test(s))add('Error','Assignment in condition','This assigns a value. If you intended a comparison, use '+'=='+' instead.',change(/(\b(?:if|while)\s*\(\s*\w+\s*)=(?!=|>)/,'$1=='))
@@ -176,7 +194,7 @@ function showScore(state){
  const report={language:lang.value,date:new Date().toISOString(),score,formula,errors,warnings,
  findings:issues.map(x=>({line:x.n<0?null:x.n+1,severity:x.type,title:x.title,explanation:x.msg||'',tip:x.hint||''}))}
  const label=document.createElement('strong'),details=document.createElement('details'),summary=document.createElement('summary')
- label.textContent=(runtimeFinding?'Last run + checks · ':'Static check score · ')+score+'/100'
+ label.textContent=(runtimeFinding?'Last run + checks':lang.value+' checks')+(issues.length?' · '+score+'/100':' · No static findings')
  summary.textContent='How scoring works'
  summary.style.cursor='pointer'
  details.style.flex='1 1 180px'
@@ -244,7 +262,7 @@ window.recordExecution=(source,language,state,error,hint)=>{
  runtimeLanguage=language
  const old=runtimeFinding
  runtimeFinding=null
- if(['Error','Timed out'].includes(state)&&error&&!error.startsWith('Input required:')){
+ if(error&&state!=='Finished'){
    const match=language==='Python'?error.match(/\bline (\d+)/i):language==='JavaScript'?error.match(/main\.js:(\d+)/):null
    const n=match&&+match[1]<=source.split('\n').length?+match[1]-1:-1
    runtimeFinding={n,type:'Error',title:'Runtime · '+(error.match(/^\w+Error\b/)?.[0]||state),
@@ -255,7 +273,9 @@ window.recordExecution=(source,language,state,error,hint)=>{
 function mergeRuntime(){
  if(!runtimeFinding)return
  const item=runtimeFinding
- const same=issues.find(x=>x.n===item.n&&/ZeroDivisionError/.test(item.title)&&x.title==='Zero divisor')
+ const same=issues.find(x=>x.n===item.n&&(
+   (/ZeroDivisionError/.test(item.title)&&x.title==='Zero divisor')||
+   (x.title==='Unknown print function'&&item.msg.includes('print')&&item.title.includes('ReferenceError'))))
  if(same)same.type='Error'
  else issues.unshift(item)
 }
@@ -267,7 +287,7 @@ async function analyze(manual=false){
  if(l==='Python'){
    display('checking','Waiting for the local Python server.')
    try{
-     const r=await fetch(endpoint,{method:'POST',body:src,signal:AbortSignal.timeout(15000)})
+     const r=await fetch(endpoint,{method:'POST',cache:'no-store',body:src,signal:AbortSignal.timeout(15000)})
      if(!r.ok)throw Error(r.status===413?'Use a Python file up to 100 KB.':'The Python server could not parse this input.')
      const data=await r.json()
      if(id!==sequence)return
