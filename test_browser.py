@@ -74,6 +74,26 @@ def exercise(browser):
         page.click('.debugLinks button:text("Go to line 2")')
         assert page.inner_text('#position').startswith('Ln 2,')
     # Workspace regression tests
+    for language in ['JavaScript','TypeScript','Java','C','C++','C#','Go','PHP','JSON']:
+        page.select_option('#lang',language)
+        src={'JavaScript':'a = 10\nb = 0\nprint(a / b)','TypeScript':'const b=0; console.log(10/b)',
+             'Go':'b := 0\nfmt.Println(10/b)','PHP':'$b=0; echo 10/$b;', 'JSON':'{"bad":}'}.get(language,'int b=0; int c=10/b;')
+        page.evaluate('(s)=>{code.value=s;dirty()}',src)
+        page.click('#run')
+        page.wait_for_selector('#list article')
+        assert 'How to avoid it' in page.inner_text('#list'),language
+        if language=='JavaScript':
+            assert 'Unknown print function' in page.inner_text('#list')
+            page.click('#executeJS')
+            page.wait_for_selector('#review .badge:text("Last run")')
+            assert 'Unknown print function' in page.inner_text('#list')
+    page.select_option('#lang','Python')
+    page.evaluate(r"()=>{code.value='a=10\nb=int(0)\nprint(a/b)';dirty()}")
+    page.click('#executeJS')
+    page.wait_for_selector('#list article.Error')
+    page.click('#run')
+    page.wait_for_selector('#review .badge:text("Last run")')
+    assert 'ZeroDivisionError' in page.inner_text('#list')
     page.select_option('#lang','Python')
     page.evaluate(r"()=>{code.value='a = 10\nb = 0\nprint(a / b)';dirty()}")
     page.click('#run')
