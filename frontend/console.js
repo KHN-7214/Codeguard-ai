@@ -234,3 +234,80 @@ int main() {
   }
   window.syncConsole(lang.value)
 })()
+
+/* Project Lab diagnostics. Only navigate to files in the current project.
+   Compiler output is untrusted plain text. Never open paths or URLs from it. */
+;(()=>{
+  const el=id=>document.getElementById(id)
+  const lab=el('localLab'),files=el('labFiles'),editor=el('labCode'),result=el('labResult')
+  if(!lab||!files||!editor||!result)return
+  const nav=document.createElement('div')
+  nav.className='labRow'
+  nav.id='errorLocations'
+  nav.setAttribute('aria-label','Reported source locations')
+  nav.setAttribute('role','group')
+  nav.hidden=true
+  let watching=false
+  function reset(){
+    watching=false
+    nav.hidden=true
+    nav.replaceChildren()
+  }
+  lab.addEventListener('click',event=>{
+    const action=event.target.closest('[data-lab]')
+    if(!action)return
+    reset()
+    watching=['run','trace'].includes(action.dataset.lab)
+  },true)
+  editor.addEventListener('input',reset)
+  new MutationObserver(reset).observe(files,{childList:true})
+  function locate(name,line){
+    if(!Array.from(files.options).some(o=>o.value===name))return reset()
+    if(files.value!==name){
+      files.value=name
+      files.dispatchEvent(new Event('change',{bubbles:true}))
+    }
+    const rows=editor.value.split('\n')
+    if(line>rows.length){
+      nav.textContent='Line unavailable. Run again to refresh locations.'
+      return
+    }
+    const start=rows.slice(0,line-1).reduce((n,row)=>n+row.length+1,0)
+    editor.focus({preventScroll:true})
+    editor.setSelectionRange(start,start+rows[line-1].length)
+    const height=parseFloat(getComputedStyle(editor).lineHeight)||20
+    editor.scrollTop=Math.max(0,(line-1)*height-editor.clientHeight/2)
+    editor.scrollLeft=0
+    editor.scrollIntoView({block:'center'})
+  }
+  new MutationObserver(()=>{
+    nav.replaceChildren()
+    nav.hidden=true
+    if(!watching||!result.textContent)return
+    watching=false
+    const names=Array.from(files.options,o=>o.value)
+    const seen=new Set()
+    // GCC, javac, Java stacks, Node, Go, PHP, Python, tsc and Roslyn.
+    const pattern=/(?:^|[\s("'\/])([\w.-]+(?:\/[\w.-]+)*\.(?:cpp|cs|java|js|ts|py|c|go|php|h|hpp))(?::|\(|", line | on line |:line )(\d+)\b/gm
+    for(const match of result.textContent.slice(0,100000).matchAll(pattern)){
+      const path=match[1],line=Number(match[2])
+      const choices=names.filter(n=>path===n||path.endsWith('/'+n))
+      if(!line||choices.length!==1)continue
+      const name=choices[0],label=name+':'+line
+      if(seen.has(label))continue
+      if(!seen.size){
+        const title=document.createElement('strong')
+        title.textContent='Go to source'
+        nav.append(title)
+      }
+      seen.add(label)
+      const link=document.createElement('button')
+      link.type='button'
+      link.textContent=label
+      link.onclick=()=>locate(name,line)
+      nav.append(link)
+      if(seen.size===10)break
+    }
+    if(seen.size){result.before(nav);nav.hidden=false}
+  }).observe(result,{childList:true,characterData:true,subtree:true})
+})()
