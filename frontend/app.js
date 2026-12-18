@@ -174,9 +174,9 @@ function showScore(state){
  const score=Math.max(0,100-15*errors-5*warnings)
  const formula='Start at 100. Subtract 15 per detected error and 5 per warning, minimum 0. Info is unscored. This score cannot prove correctness.'
  const report={language:lang.value,date:new Date().toISOString(),score,formula,errors,warnings,
- findings:issues.map(x=>({line:x.n+1,severity:x.type,title:x.title,explanation:x.msg||'',tip:x.hint||''}))}
+ findings:issues.map(x=>({line:x.n<0?null:x.n+1,severity:x.type,title:x.title,explanation:x.msg||'',tip:x.hint||''}))}
  const label=document.createElement('strong'),details=document.createElement('details'),summary=document.createElement('summary')
- label.textContent='Static check score · '+score+'/100'
+ label.textContent=(runtimeFinding?'Last run + checks · ':'Static check score · ')+score+'/100'
  summary.textContent='How scoring works'
  summary.style.cursor='pointer'
  details.style.flex='1 1 180px'
@@ -186,7 +186,7 @@ function showScore(state){
  ring.style.setProperty('--value',score+'%')
  ring.setAttribute('aria-hidden','true')
  scoreBox.append(ring,label,details)
- const findings=issues.filter(x=>x.type!=='Info').sort((a,b)=>a.n-b.n)
+ const findings=issues.filter(x=>x.n>=0&&x.type!=='Info').sort((a,b)=>a.n-b.n)
  if(findings.length){
   let index=-1
   const controls=document.createElement('div')
@@ -212,7 +212,7 @@ function showScore(state){
   scoreBox.append(controls)
  }
  const text=['CodeGuard AI · '+report.language,report.date,label.textContent,formula,errors+' errors · '+warnings+' warnings',
- ...report.findings.map(f=>['Line '+f.line+' · '+f.severity+' · '+f.title,f.explanation,f.tip].filter(Boolean).join('\n'))].join('\n\n')
+ ...report.findings.map(f=>[(f.line?'Line '+f.line:'Console')+' · '+f.severity+' · '+f.title,f.explanation,f.tip].filter(Boolean).join('\n'))].join('\n\n')
  for(const ext of ['txt','json']){
   const b=document.createElement('button')
   b.textContent='Report · '+ext.toUpperCase()
@@ -235,10 +235,33 @@ function display(state,message){
  run.lastChild.textContent=run.disabled?'Checking…':python?'Analyze Python':'Analyze code'
  code.draw(lang.value,issues)
  const source=code.value,version=sequence,rows=source.split('\n')
- window.renderReview({items:issues.map(x=>({...x,before:rows[x.n]})),state,engine:python?'Python API':'Browser',message,jump,previous,preview:items=>applyBatch(items,source,version,true),fix:items=>applyBatch(items,source,version)})
+ window.renderReview({items:issues.map(x=>({...x,before:rows[x.n]})),state,engine:runtimeFinding?'Last run':python?'Python API':'Browser',message,jump,previous,preview:items=>applyBatch(items,source,version,true),fix:items=>applyBatch(items,source,version)})
+}
+let runtimeFinding=null,runtimeSource='',runtimeLanguage=''
+window.recordExecution=(source,language,state,error,hint)=>{
+ if(source!==code.value||language!==lang.value)return
+ runtimeSource=source
+ runtimeLanguage=language
+ const old=runtimeFinding
+ runtimeFinding=null
+ if(['Error','Timed out'].includes(state)&&error&&!error.startsWith('Input required:')){
+   const match=language==='Python'?error.match(/\bline (\d+)/i):language==='JavaScript'?error.match(/main\.js:(\d+)/):null
+   const n=match&&+match[1]<=source.split('\n').length?+match[1]-1:-1
+   runtimeFinding={n,type:'Error',title:'Runtime · '+(error.match(/^\w+Error\b/)?.[0]||state),
+     msg:error.split('\n')[0].slice(0,500),hint:hint||'Inspect the console output and retest the failing input.'}
+ }
+ if(runtimeFinding||old)analyze()
+}
+function mergeRuntime(){
+ if(!runtimeFinding)return
+ const item=runtimeFinding
+ const same=issues.find(x=>x.n===item.n&&/ZeroDivisionError/.test(item.title)&&x.title==='Zero divisor')
+ if(same)same.type='Error'
+ else issues.unshift(item)
 }
 async function analyze(manual=false){
  const id=++sequence,src=code.value,l=lang.value
+ if(src!==runtimeSource||l!==runtimeLanguage)runtimeFinding=null
  if(!src.trim()){dirty();return}
  issues=[]
  if(l==='Python'){
@@ -252,10 +275,12 @@ async function analyze(manual=false){
      issues=data
    }catch(error){
      if(id!==sequence)return
+     if(runtimeFinding){issues=[runtimeFinding];display('complete');toast('Python checks unavailable. Showing the last runtime error.');return}
      display('failed',error.message?.startsWith('Use a')?error.message:'Check that start.cmd is running and retry with a file under 100 KB.')
      return
    }
  }else issues=scan(src,l)
+ mergeRuntime()
  display('complete')
  if(manual && src!==example && !pythonSamples.includes(src)){
    activity=[{time:Date.now(),language:l,count:issues.length},...activity].slice(0,500)
@@ -265,6 +290,7 @@ async function analyze(manual=false){
  if(saved[0]?.src!==code.value||saved[0]?.l!==lang.value)saved.unshift({src:code.value,l:lang.value,time:new Date().toLocaleTimeString()});saved.length=Math.min(saved.length,20)
 }
 function dirty(){
+ runtimeFinding=null
  previous=[]
  sequence++
  issues=[]
@@ -300,8 +326,11 @@ const example=code.value
 let snapshots=readList('cgSnapshots')
 const pythonSamples=['0','b'].map(d=>'def calculate(a, b):\n    return a / '+d+'\n\nprint(calculate(10, 2))')
 let activity=readList('cgActivity')
-const views={dashboard:overviewPage,workspace:studio,visualizer:visualPage,projects:library,history:timeline,settings:prefs,home:landing}
+const views={dashboard:overviewPage,workspace:studio,projects:library,history:timeline,settings:prefs,home:landing}
+document.getElementById('visualBtn').remove()
 function route(){
+ const inlineVisual=location.hash==='#visualizer'
+ if(inlineVisual)history.replaceState(null,'','#workspace')
  const key=Object.hasOwn(views,location.hash.slice(1))?location.hash.slice(1):'home'
  document.body.dataset.page=key
  if(key==='home')recentProjects()
@@ -316,6 +345,7 @@ function route(){
  if(key==='projects')renderFiles(cards,snapshots,true)
  if(key==='history')renderFiles(logbook,saved,false)
  window.scrollTo(0,0)
+ if(inlineVisual)setTimeout(()=>window.openAlgorithms?.(),0)
 }
 document.querySelectorAll('nav button').forEach((b,i)=>{b.title=b.textContent;b.dataset.page=Object.keys(views)[i];b.onclick=()=>location.hash=b.dataset.page})
 onhashchange=route
@@ -421,7 +451,7 @@ tryDemo.onclick=()=>{
  if(code.value&&code.value!==example&&!confirm('Replace the current editor contents with the example?'))return
  openFile({src:exampleSource(),l:homeExamples[currentExample].language})
 }
-for(const key of ['home','dashboard','workspace','visualizer','projects','history','settings']){
+for(const key of ['home','dashboard','workspace','projects','history','settings']){
  const button=document.createElement('button')
  button.textContent=key[0].toUpperCase()+key.slice(1)
  button.onclick=()=>{palette.close();location.hash=key}
