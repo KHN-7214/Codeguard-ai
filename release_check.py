@@ -13,7 +13,7 @@ ASSETS=set('manifest.webmanifest app-icon.svg sw.js offline.js index.html guard.
 
 async def test(url,key):
     async with httpx.AsyncClient(base_url=url,trust_env=False,timeout=12) as client:
-        assert (await client.get('/health')).json()=={'ok':True}
+        assert (await client.get('/health')).json()=={'ok':True,'analyzer':'checks-2'}
         assert (await client.get('/')).status_code==403
         client.headers['x-cg-edge']=key
         page=await client.get('/')
