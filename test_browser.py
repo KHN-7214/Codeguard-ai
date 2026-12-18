@@ -93,6 +93,7 @@ def exercise(browser):
     page.wait_for_selector('#list article.Error')
     page.click('#run')
     page.wait_for_selector('#review .badge:text("Last run")')
+    page.wait_for_selector('#list article.Error:has-text("ZeroDivisionError")')
     assert 'ZeroDivisionError' in page.inner_text('#list')
     page.select_option('#lang','Python')
     page.evaluate(r"()=>{code.value='a = 10\nb = 0\nprint(a / b)';dirty()}")
@@ -138,6 +139,53 @@ def exercise(browser):
     assert 'ZeroDivisionError' in page.inner_text('#runtimeError')
     assert page.locator('#list article.Error').count()==1
     page.click('#workspaceCheck button')
+    page.goto(base+'workspace')
+    page.select_option('#lang','Python')
+    original='a = 10\nb = 0\nprint(a / b)'
+    page.evaluate('(s)=>{code.value=s;dirty()}',original)
+    page.click('#fixErrors')
+    page.wait_for_function("!fixErrors.disabled")
+    assert page.evaluate('code.value')=='a = 10\nb = 0\nif b == 0:\n    print("Cannot divide by zero")\nelse:\n    print(a / b)'
+    # Mock only Ollama. Both proposed programs run in the real browser sandbox.
+    import json
+    requests=[]
+    def propose(route):
+        job=route.request.post_data_json
+        requests.append(job)
+        assert job['action']=='repair' and job['input']=='0'
+        old=job['files']['main.py'].splitlines()[-1]
+        new='print(10 / n)' if len(requests)==1 else 'print(20 / n)'
+        route.fulfill(json={'output':json.dumps([dict(before=old,after=new)]),'error':''})
+    page.route('**/api/lab',propose)
+    original='n = int(input())\nprint(missing)'
+    page.evaluate('(s)=>{code.value=s;dirty();stdin.value="0"}',original)
+    page.click('#fixErrors')
+    page.wait_for_function("!fixErrors.disabled")
+    assert len(requests)==2 and page.evaluate('code.value')==original
+    assert 'Unverified' in page.inner_text('#repairStatus')
+    page.unroute('**/api/lab')
+    def stale(route):
+        page.evaluate('code.value="print(123)";dirty()')
+        route.fulfill(json={'output':json.dumps([dict(before='print(missing)',after='print(n)')]),'error':''})
+    page.route('**/api/lab',stale)
+    page.click('#fixErrors')
+    page.wait_for_function("!fixErrors.disabled")
+    assert page.evaluate('code.value')=='print(123)'
+    page.unroute('**/api/lab')
+    requests.clear()
+    def retry(route):
+        job=route.request.post_data_json
+        requests.append(job)
+        old=job['files']['main.py'].splitlines()[-1]
+        new='print(10 / n)' if len(requests)==1 else 'print(n)'
+        route.fulfill(json={'output':json.dumps([dict(before=old,after=new)]),'error':''})
+    page.route('**/api/lab',retry)
+    page.evaluate('(s)=>{code.value=s;dirty();stdin.value="0"}',original)
+    page.click('#fixErrors')
+    page.wait_for_function("!fixErrors.disabled")
+    assert len(requests)==2 and page.evaluate('code.value')==original.replace('missing','n')
+    assert 'Passed for supplied input' in page.inner_text('#repairStatus')
+    assert not errors,errors
     page.close()
 
 if __name__=='__main__':
