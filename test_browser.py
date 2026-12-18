@@ -31,6 +31,22 @@ def exercise(browser):
     assert page.is_visible('#review')
     page.click('#labOpen')
     page.wait_for_selector('.projectTree button')
+    # Exercise real Lab rendering with deterministic compiler output, without Docker.
+    page.evaluate("window.prompt=()=> 'helper.py'")
+    page.click('#labAdd')
+    page.fill('#labCode','a=1\nprint(missing)\n')
+    page.select_option('#labFiles','main.py')
+    page.route('**/api/lab',lambda r:r.fulfill(json={
+        'output':'File "/work/helper.py", line 2\nmain.py:1\nhelper.py:2\nother.py:4',
+        'error':'NameError','ms':2}))
+    page.click('[data-lab=run]')
+    page.click('#errorLocations button:text("helper.py:2")')
+    assert page.locator('#errorLocations button').count()==2
+    assert page.input_value('#labFiles')=='helper.py'
+    assert page.eval_on_selector('#labCode','e=>e.value.slice(e.selectionStart,e.selectionEnd)')=='print(missing)'
+    page.fill('#labCode','print(42)')
+    assert not page.is_visible('#errorLocations')
+    page.unroute('**/api/lab')
     page.click('#labClose')
     page.select_option('#lang','C++')
     page.click('#loadNative')
