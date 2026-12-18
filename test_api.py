@@ -62,3 +62,9 @@ def test_variable_divisor():
         assert not query(src).json(),src
 
 if __name__=='__main__': test_variable_divisor()
+
+if __name__=='__main__':
+    for assignment in ('b = -0.0','b = a - a','x=0\nb=x'):
+        issue,=query('a=10\n'+assignment+'\nprint(a/b)').json()
+        assert issue['type']=='Error'
+    assert not query('a=10\nb=a-a\nb=2\nprint(a/b)').json()
