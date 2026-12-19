@@ -1,6 +1,8 @@
 .dockerignore
 .gitignore
 .vscode/tasks.json
+DEMO-CHECKLIST.md
+DEVELOPMENT.md
 Dockerfile.lab
 Export-CodeGuard.ps1
 HOSTING.md
@@ -16,9 +18,11 @@ PHASE-6.md
 PHASE-7.md
 PHASE-8.md
 PHASE-9.md
+PORTFOLIO.md
 PREVIEW.md
 README.md
 Start-CodeGuard.ps1
+TECHNICAL.md
 Update-CodeGuard.ps1
 Verify-Windows.ps1
 ai_quality.py
